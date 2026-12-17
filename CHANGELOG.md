@@ -11,6 +11,9 @@ First public release of **Dia** (Russian: **Диа**).
 - **JSON editor** with two-way sync, validation and quick examples: full document, short chart spec and Chart.js `datasets` input.
 - **History & diff**: up to 150 snapshots, grouped visual diff and one-click restore/redo.
 - **8 interface languages** — Русский, English, Español, Deutsch, Français, Português, 中文, Türkçe — with live switching from the globe menu, localized templates, diff labels, messages and number formatting.
+- **Settings window** (`Ctrl+,`): a dedicated modal for interface style, theme, palette, diagram/UI fonts, animations and sounds; appearance controls moved out of the properties panel.
+- **Three interface styles** — Glass, Minimal and Neon — in dark and light themes, plus four UI font choices.
+- **Interface sounds** synthesized with Web Audio (no files, no network): click, drag, drop, connect and pop feedback with two sound themes, volume, on/off switch and test buttons.
 - **Export & sharing**: PNG (2×), SVG, CSV; copy PNG/SVG straight to the clipboard; Zen presentation mode (`F5`, exit with `Esc`).
 - **Windows builds**: one-click per-user installer (`Dia-Setup-1.0.0.exe`) and portable single executable (`Dia-Portable-1.0.0.exe`); trimmed Electron locales keep the app light.
 - **AI-agent integration**: stdio MCP server (`mcp/server.mjs`, version 1.0.0) and `dia` skill with 11 tools to create, update, validate, render, diff and open diagrams; default diagrams folder `Документы\Диа`.

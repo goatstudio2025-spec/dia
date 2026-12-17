@@ -16,6 +16,25 @@
   let themeKey = '';
   const ui = { tab: 'props', jsonDirty: false, diffIndex: null };
 
+  const PREFS_KEY = 'dia.prefs';
+  const UI_STYLES = [
+    { id: 'glass', name: 'Стекло', desc: 'Мягкие панели, размытие и глубина' },
+    { id: 'flat', name: 'Минимал', desc: 'Чистые плоские поверхности без эффектов' },
+    { id: 'neon', name: 'Неон', desc: 'Яркие контуры, свечение и тёмный фон' },
+  ];
+  const UI_FONTS = [
+    { id: 'system', name: 'Системный', css: '' },
+    { id: 'sans', name: 'Sans', css: "'Inter', 'Segoe UI', Arial, sans-serif" },
+    { id: 'serif', name: 'Serif', css: "Georgia, 'Times New Roman', serif" },
+    { id: 'mono', name: 'Mono', css: "'Cascadia Mono', Consolas, 'Courier New', monospace" },
+  ];
+  const SOUND_THEMES = [
+    { id: 'soft', name: 'Мягкие', desc: 'Тёплые низкие ноты' },
+    { id: 'glass', name: 'Стеклянные', desc: 'Лёгкий звонкий отклик' },
+  ];
+  const DEFAULT_PREFS = { uiStyle: 'glass', uiFont: 'system', sounds: true, soundVolume: 0.55, soundTheme: 'soft' };
+  let prefs = loadPrefs();
+
   const scheduleCommit = debounce(() => pushHistory(), 550);
   const liveJson = debounce(() => refreshJson(false), 90);
 
@@ -24,6 +43,8 @@
   function init() {
     jsonEditor = $('#jsonEditor');
     if (window.U && U.setLocale) U.setLocale(I18n.getLang());
+    applyPrefs();
+    syncSound();
     initStaticUI();
     buildLangPopover();
     buildTemplatePopover();
@@ -38,6 +59,7 @@
         live: () => { liveJson(); },
         commit: () => pushHistory(),
         zoom: (k) => { $('#zoomLabel').textContent = Math.round(k * 100) + '%'; },
+        sound: (kind) => playSound(kind),
       },
     });
     chart = new ChartRenderer({ container: $('#chartStage'), getDoc: () => doc });
@@ -46,7 +68,9 @@
     bindHeader();
     bindSidebar();
     bindToolbar();
+    bindSettings();
     bindKeyboard();
+    bindSounds();
 
     // открытие файла из командной строки / второй копии приложения / MCP
     if (window.diaApp && typeof window.diaApp.onOpenFile === 'function') {
@@ -78,6 +102,13 @@
       setZen: (on) => setZen(on),
       buildCSV,
       updateExportState,
+      getPrefs: () => Object.assign({}, prefs),
+      setPref,
+      openSettings,
+      closeSettings,
+      playSound,
+      soundState: () => (window.DiaSound ? window.DiaSound.getState() : null),
+      resetSound: () => { if (window.DiaSound) window.DiaSound.resetCount(); },
       state: () => ({ hIndex, historyLen: history.length, tab: ui.tab, jsonDirty: ui.jsonDirty, diffIndex: ui.diffIndex, zen }),
     };
   }
@@ -96,6 +127,406 @@
     renderProps();
     updateUndoRedo();
     requestAnimationFrame(() => { if (doc.mode === 'flow') flow.fit(false); });
+  }
+
+  /* ================= Настройки и звуки ================= */
+
+  function loadPrefs() {
+    const out = Object.assign({}, DEFAULT_PREFS);
+    try {
+      const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        if (UI_STYLES.some((x) => x.id === raw.uiStyle)) out.uiStyle = raw.uiStyle;
+        if (UI_FONTS.some((x) => x.id === raw.uiFont)) out.uiFont = raw.uiFont;
+        if (typeof raw.sounds === 'boolean') out.sounds = raw.sounds;
+        if (typeof raw.soundVolume === 'number' && isFinite(raw.soundVolume)) out.soundVolume = clamp(raw.soundVolume, 0, 1);
+        if (SOUND_THEMES.some((x) => x.id === raw.soundTheme)) out.soundTheme = raw.soundTheme;
+      }
+    } catch (e) { /* ignore */ }
+    return out;
+  }
+
+  function syncSound() {
+    if (window.DiaSound) window.DiaSound.configure({ enabled: prefs.sounds, volume: prefs.soundVolume, theme: prefs.soundTheme });
+  }
+
+  function savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ }
+    syncSound();
+  }
+
+  function playSound(kind) {
+    try { if (window.DiaSound) window.DiaSound.play(kind); } catch (e) { /* ignore */ }
+  }
+
+  function applyPrefs() {
+    const html = document.documentElement;
+    html.dataset.uiStyle = prefs.uiStyle;
+    html.dataset.uiFont = prefs.uiFont;
+    const f = UI_FONTS.find((x) => x.id === prefs.uiFont);
+    if (f && f.css) html.style.setProperty('--font', f.css); else html.style.removeProperty('--font');
+  }
+
+  function setPref(key, val) {
+    if (key === 'uiStyle' && !UI_STYLES.some((x) => x.id === val)) return;
+    if (key === 'uiFont' && !UI_FONTS.some((x) => x.id === val)) return;
+    if (key === 'soundTheme' && !SOUND_THEMES.some((x) => x.id === val)) return;
+    if (key === 'soundVolume') val = clamp(Number(val) || 0, 0, 1);
+    if (key === 'sounds') val = !!val;
+    if (prefs[key] === val) return;
+    const html = document.documentElement;
+    const prevStyle = html.dataset.uiStyle;
+    prefs[key] = val;
+    applyPrefs();
+    if (key === 'uiStyle' && prevStyle && prevStyle !== val) {
+      html.classList.add('theme-transition');
+      clearTimeout(setPref._t);
+      setPref._t = setTimeout(() => html.classList.remove('theme-transition'), 480);
+    }
+    savePrefs();
+    if (settingsOpen()) syncSettingsControls();
+  }
+
+  function settingsOpen() {
+    const b = $('#settingsBackdrop');
+    return !!b && !b.classList.contains('hidden');
+  }
+
+  function openSettings() {
+    if (!doc) return;
+    closePopovers();
+    renderSettings();
+    const b = $('#settingsBackdrop');
+    if (b) b.classList.remove('hidden');
+    requestAnimationFrame(() => { const btn = $('#btnSettingsClose'); if (btn) btn.focus({ preventScroll: true }); });
+  }
+
+  function closeSettings() {
+    const b = $('#settingsBackdrop');
+    if (b) b.classList.add('hidden');
+  }
+
+  function resetSettings() {
+    prefs = Object.assign({}, DEFAULT_PREFS);
+    applyPrefs();
+    savePrefs();
+    if (doc) {
+      doc.settings.theme = 'dark';
+      doc.settings.palette = 'aurora';
+      doc.settings.font = 'system';
+      doc.settings.animate = true;
+      doc.settings.speed = 900;
+      paint(false);
+      refreshJson(false);
+      renderProps();
+      pushHistory();
+      syncHistoryPanel();
+    }
+    if (settingsOpen()) renderSettings();
+    playSound('tap');
+    toast(T('Настройки сброшены'), 'ok');
+  }
+
+  function bindSettings() {
+    const close = $('#btnSettingsClose');
+    const done = $('#btnSettingsDone');
+    const reset = $('#btnSettingsReset');
+    const back = $('#settingsBackdrop');
+    if (close) close.addEventListener('click', closeSettings);
+    if (done) done.addEventListener('click', closeSettings);
+    if (reset) reset.addEventListener('click', resetSettings);
+    if (back) back.addEventListener('pointerdown', (e) => { if (e.target === back) closeSettings(); });
+  }
+
+  function bindSounds() {
+    document.addEventListener('pointerdown', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+      if (!btn || btn.disabled || btn.dataset.sound === 'custom') return;
+      playSound('tap');
+    }, true);
+  }
+
+  function settingsSection(title, ico, sub, ...children) {
+    const sec = el('div', { class: 'set-section' });
+    const head = el('div', { class: 'set-section-head' },
+      el('span', { class: 'set-section-ico', html: Icons.get(ico || 'sliders', 15) }),
+      el('span', { class: 'set-section-title', text: title })
+    );
+    if (sub) head.appendChild(el('span', { class: 'set-section-sub', text: sub }));
+    sec.appendChild(head);
+    children.forEach((c) => { if (c) sec.appendChild(c); });
+    return sec;
+  }
+
+  function renderSettings() {
+    const body = $('#settingsBody');
+    if (!body || !doc) return;
+    body.innerHTML = '';
+    const headIco = $('#settingsHeadIco');
+    if (headIco) headIco.innerHTML = Icons.get('settings', 19);
+    const title = $('#settingsTitle');
+    if (title) title.textContent = T('Настройки');
+    const sub = $('#settingsSub');
+    if (sub) sub.textContent = T('Оформление, звуки и шрифты');
+    const closeBtn = $('#btnSettingsClose');
+    if (closeBtn) {
+      closeBtn.innerHTML = Icons.get('close', 18);
+      closeBtn.title = T('Закрыть');
+      closeBtn.setAttribute('aria-label', T('Закрыть'));
+    }
+    const resetBtn = $('#btnSettingsReset');
+    if (resetBtn) resetBtn.textContent = T('Сбросить');
+    const doneBtn = $('#btnSettingsDone');
+    if (doneBtn) doneBtn.textContent = T('Готово');
+    const note = $('#settingsFootNote');
+    if (note) note.textContent = T('Изменения сохраняются сразу');
+
+    /* --- Стиль интерфейса --- */
+    const styleGrid = el('div', { class: 'ui-style-grid' });
+    UI_STYLES.forEach((st) => {
+      const active = prefs.uiStyle === st.id;
+      const card = el('button', {
+        class: 'ui-style-opt' + (active ? ' active' : ''), type: 'button',
+        dataset: { uiStyle: st.id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
+      },
+        el('div', { class: 'ui-thumb' },
+          el('div', { class: 'th-bar' }),
+          el('div', { class: 'th-main' }, el('div', { class: 'th-side' }), el('div', { class: 'th-canvas' }))
+        ),
+        el('div', { class: 'ui-style-meta' },
+          el('div', { class: 'ui-style-name' }, el('span', { text: T(st.name) }), el('span', { class: 'opt-dot' })),
+          el('div', { class: 'ui-style-desc', text: T(st.desc) })
+        )
+      );
+      card.addEventListener('click', () => { setPref('uiStyle', st.id); });
+      styleGrid.appendChild(card);
+    });
+    body.appendChild(settingsSection(T('Стиль интерфейса'), 'palette', T('Стекло, минимал или неон'), styleGrid));
+
+    /* --- Оформление: тема и палитра --- */
+    const themeOpts = el('div', { class: 'theme-opts' });
+    [['dark', T('Тёмная'), 'moon'], ['light', T('Светлая'), 'sun']].forEach(([id, label, ico]) => {
+      const active = doc.settings.theme === id;
+      const b = el('button', {
+        class: 'theme-opt' + (active ? ' active' : ''), type: 'button',
+        dataset: { theme: id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
+      },
+        el('span', { class: 'theme-dot', html: Icons.get(ico, 14) }),
+        el('span', { text: label })
+      );
+      b.addEventListener('click', () => {
+        if (doc.settings.theme === id) return;
+        doc.settings.theme = id;
+        paint(false);
+        pushHistory();
+        refreshJson(false);
+        scheduleCommit.cancel();
+        syncHistoryPanel();
+        syncSettingsControls();
+      });
+      themeOpts.appendChild(b);
+    });
+
+    const palGrid = el('div', { class: 'pal-grid' });
+    Object.entries(Schema.PALETTES).forEach(([id, p]) => {
+      const active = doc.settings.palette === id;
+      const b = el('button', {
+        class: 'pal-opt' + (active ? ' active' : ''), type: 'button',
+        dataset: { palette: id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
+      },
+        el('span', { class: 'pal-chip' }),
+        el('span', { class: 'pal-name', text: T(p.name) })
+      );
+      const chip = b.querySelector('.pal-chip');
+      if (chip) chip.style.background = `linear-gradient(135deg, ${p.a}, ${p.b} 55%, ${p.colors[2]})`;
+      b.addEventListener('click', () => {
+        if (doc.settings.palette === id) return;
+        doc.settings.palette = id;
+        doc.settings.theme = doc.settings.theme === 'light' ? 'light' : 'dark';
+        paint(false);
+        pushHistory();
+        refreshJson(false);
+        renderProps();
+        syncSettingsControls();
+      });
+      palGrid.appendChild(b);
+    });
+
+    const appearance = el('div', { class: 'set-card' },
+      el('div', { class: 'set-cols' },
+        el('div', {}, el('div', { class: 'set-label', text: T('Тема') }), themeOpts),
+        el('div', {}, el('div', { class: 'set-label', text: T('Палитра') }), palGrid)
+      )
+    );
+    body.appendChild(settingsSection(T('Оформление'), 'palette', T('Тема и акцент'), appearance));
+
+    /* --- Шрифты --- */
+    const fontGrid = el('div', { class: 'font-grid' });
+    Object.entries(Schema.FONTS).forEach(([id, f]) => {
+      const active = doc.settings.font === id;
+      const b = el('button', {
+        class: 'font-opt' + (active ? ' active' : ''), type: 'button',
+        dataset: { font: id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
+      },
+        el('span', { class: 'font-sample', text: 'Aa Бб 123', style: { fontFamily: f.css } }),
+        el('span', { class: 'font-name', text: T(f.name) })
+      );
+      b.addEventListener('click', () => {
+        if (doc.settings.font === id) return;
+        doc.settings.font = id;
+        paint(false);
+        pushHistory();
+        refreshJson(false);
+        renderProps();
+        syncSettingsControls();
+      });
+      fontGrid.appendChild(b);
+    });
+
+    const uiFontGrid = el('div', { class: 'ui-font-grid' });
+    UI_FONTS.forEach((f) => {
+      const active = prefs.uiFont === f.id;
+      const b = el('button', {
+        class: 'ui-font-opt' + (active ? ' active' : ''), type: 'button',
+        dataset: { uiFont: f.id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
+        text: T(f.name), title: T(f.name),
+      });
+      if (f.css) b.style.fontFamily = f.css;
+      b.addEventListener('click', () => { setPref('uiFont', f.id); });
+      uiFontGrid.appendChild(b);
+    });
+
+    const fontsCard = el('div', { class: 'set-card' },
+      el('div', { class: 'set-label', text: T('Шрифт диаграмм') }),
+      fontGrid,
+      el('div', { class: 'set-hint', text: T('Шрифт применяется к подписям блоков и связей, осям и легендам графиков.') }),
+      el('div', { class: 'set-block' },
+        el('div', { class: 'set-label', text: T('Шрифт интерфейса') }),
+        uiFontGrid
+      )
+    );
+    body.appendChild(settingsSection(T('Шрифты'), 'text', null, fontsCard));
+
+    /* --- Анимации --- */
+    const s = doc.settings;
+    const replay = el('button', { class: 'btn ghost sm', type: 'button' },
+      el('span', { class: 'prop-ico', html: Icons.get('play', 14) }),
+      el('span', { text: T('Проиграть анимацию') })
+    );
+    replay.addEventListener('click', () => {
+      if (doc.mode === 'flow') flow.render({ animate: true });
+      else chart.render({ animate: true });
+    });
+    const animCard = el('div', { class: 'set-card' },
+      switchRow(T('Анимации включены'), s.animate !== false, (on) => {
+        s.animate = on;
+        refreshJson(false);
+        pushHistory();
+      }),
+      rangeField(T('Скорость'), {
+        min: 200, max: 2400, step: 100, value: s.speed || 900,
+        format: (v) => T('{v} с', { v: (v / 1000).toFixed(1).replace('.', I18n.getLang() === 'en' || I18n.getLang() === 'zh' ? '.' : ',') }),
+        onInput: (v) => { s.speed = v; refreshJson(false); scheduleCommit(); },
+        onChange: () => pushHistory(),
+      }),
+      el('div', { class: 'set-test-row' }, replay)
+    );
+    body.appendChild(settingsSection(T('Анимации'), 'play', null, animCard));
+
+    /* --- Звуки --- */
+    const soundsOn = !!prefs.sounds;
+    const soundOpts = el('div', { class: 'sound-opts' });
+    SOUND_THEMES.forEach((st) => {
+      const active = prefs.soundTheme === st.id;
+      const b = el('button', {
+        class: 'sound-opt' + (active ? ' active' : '') + (!soundsOn ? ' disabled' : ''), type: 'button',
+        dataset: { soundTheme: st.id, sound: 'custom' },
+        attrs: { 'aria-pressed': active ? 'true' : 'false' },
+        disabled: !soundsOn,
+      },
+        el('span', { class: 'sound-opt-ico', html: Icons.get('volume', 15) }),
+        el('span', { style: { minWidth: '0' } },
+          el('div', { class: 'sound-opt-name', text: T(st.name) }),
+          el('div', { class: 'sound-opt-desc', text: T(st.desc) })
+        )
+      );
+      b.addEventListener('click', () => { setPref('soundTheme', st.id); playSound('tap'); });
+      soundOpts.appendChild(b);
+    });
+
+    const testTap = el('button', { class: 'btn ghost sm sound-test', type: 'button', dataset: { sound: 'custom' }, disabled: !soundsOn },
+      el('span', { class: 'prop-ico', html: Icons.get('volume', 14) }),
+      el('span', { text: T('Проверить: нажатие') })
+    );
+    testTap.addEventListener('click', () => playSound('tap'));
+    const testDrop = el('button', { class: 'btn ghost sm sound-test', type: 'button', dataset: { sound: 'custom' }, disabled: !soundsOn },
+      el('span', { class: 'prop-ico', html: Icons.get('copy', 14) }),
+      el('span', { text: T('Проверить: перенос') })
+    );
+    testDrop.addEventListener('click', () => { playSound('pick'); setTimeout(() => playSound('drop'), 110); });
+
+    const soundsCard = el('div', { class: 'set-card' },
+      switchRow(T('Звуки интерфейса'), soundsOn, (on) => {
+        setPref('sounds', on);
+        if (on) playSound('tap');
+        syncSettingsControls();
+      }),
+      el('div', { class: 'set-block' },
+        el('div', { class: 'set-label', text: T('Звуковая тема') }),
+        soundOpts
+      ),
+      el('div', { class: 'set-block' },
+        rangeField(T('Громкость'), {
+          min: 0, max: 100, step: 5, value: Math.round(prefs.soundVolume * 100),
+          format: (v) => Math.round(v) + '%',
+          onInput: (v) => { prefs.soundVolume = clamp(v / 100, 0, 1); savePrefs(); },
+          onChange: () => { savePrefs(); playSound('tap'); },
+        })
+      ),
+      el('div', { class: 'set-test-row' }, testTap, testDrop),
+      el('div', { class: 'set-hint', text: T('Короткие мягкие отзвуки при нажатии кнопок, переносе и соединении блоков. Звуки синтезируются локально и не требуют сети.') })
+    );
+    body.appendChild(settingsSection(T('Звуки'), 'volume', null, soundsCard));
+
+    syncSettingsControls();
+  }
+
+  function syncSettingsControls() {
+    if (!settingsOpen()) return;
+    const mark = (sel, attr, val) => {
+      $$(sel, $('#settingsBody')).forEach((b) => {
+        const on = b.dataset[attr] === val;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    };
+    mark('.ui-style-opt', 'uiStyle', prefs.uiStyle);
+    mark('.theme-opt', 'theme', doc.settings.theme);
+    mark('.pal-opt', 'palette', doc.settings.palette);
+    mark('.font-opt', 'font', doc.settings.font);
+    mark('.ui-font-opt', 'uiFont', prefs.uiFont);
+    $$('.sound-opt', $('#settingsBody')).forEach((b) => {
+      const on = b.dataset.soundTheme === prefs.soundTheme;
+      b.classList.toggle('active', on);
+      b.classList.toggle('disabled', !prefs.sounds);
+      b.disabled = !prefs.sounds;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $$('.sound-test', $('#settingsBody')).forEach((b) => { b.disabled = !prefs.sounds; });
+  }
+
+  function settingsShortcutSection() {
+    const sec = section(T('Оформление и звуки'), 'settings');
+    const btn = el('button', { class: 'btn ghost sm', type: 'button' },
+      icoSpan('settings', 14),
+      el('span', { text: T('Открыть настройки') })
+    );
+    btn.addEventListener('click', openSettings);
+    sec.appendChild(card(el('div', { class: 'settings-link-card' },
+      el('div', { class: 'hint', text: T('Тема, стиль интерфейса, шрифты, анимации и звуки — в отдельном окне настроек.') }),
+      btn
+    )));
+    return sec;
   }
 
   function initStaticUI() {
@@ -124,6 +555,12 @@
     $('#btnZen').innerHTML = Icons.get(zen ? 'minimize' : 'maximize', 18);
     $('#btnZen').title = T(zen ? 'Выйти из режима показа (Esc)' : 'Режим показа (F5)');
     $('#btnZen').setAttribute('aria-label', $('#btnZen').title);
+    const settingsBtn = $('#btnSettings');
+    if (settingsBtn) {
+      settingsBtn.innerHTML = Icons.get('settings', 18);
+      settingsBtn.title = T('Настройки (Ctrl+,)');
+      settingsBtn.setAttribute('aria-label', T('Настройки'));
+    }
 
     $('#tabPropsBtn').innerHTML = Icons.get('sliders', 15) + `<span>${T('Свойства')}</span>`;
     $('#tabJsonBtn').innerHTML = Icons.get('code', 15) + '<span>JSON</span>';
@@ -194,6 +631,7 @@
     updateUndoRedo();
     updateStatus();
     updateExportState();
+    if (settingsOpen()) renderSettings();
   }
 
   function setZen(on) {
@@ -205,7 +643,7 @@
       btn.title = T(zen ? 'Выйти из режима показа (Esc)' : 'Режим показа (F5)');
       btn.setAttribute('aria-label', btn.title);
     }
-    if (zen) closePopovers();
+    if (zen) { closePopovers(); closeSettings(); }
   }
 
   /* ================= Отрисовка ================= */
@@ -486,6 +924,8 @@
     $('#btnExportCsv').addEventListener('click', () => { closePopovers(); exportCSV(); });
     $('#btnLang').addEventListener('click', () => togglePopover('langPopover'));
     $('#btnZen').addEventListener('click', () => setZen(!zen));
+    const sBtn = $('#btnSettings');
+    if (sBtn) sBtn.addEventListener('click', () => { if (settingsOpen()) closeSettings(); else openSettings(); });
     $('#btnOpen').addEventListener('click', openJsonFile);
     $('#btnSave').addEventListener('click', saveDoc);
 
@@ -496,6 +936,7 @@
       refreshJson(false);
       scheduleCommit.cancel();
       syncHistoryPanel();
+      if (settingsOpen()) syncSettingsControls();
     });
 
     document.addEventListener('pointerdown', (e) => {
@@ -1302,9 +1743,7 @@
     secLinks.appendChild(lc);
     panel.appendChild(secLinks);
 
-    panel.appendChild(paletteSection());
-    panel.appendChild(fontSection());
-    panel.appendChild(animationSection());
+    panel.appendChild(settingsShortcutSection());
 
     const secHints = section(T('Подсказки'), 'sparkle');
     const rows = [
@@ -1497,9 +1936,7 @@
     secOpt.appendChild(oCard);
     panel.appendChild(secOpt);
 
-    panel.appendChild(paletteSection());
-    panel.appendChild(fontSection());
-    panel.appendChild(animationSection());
+    panel.appendChild(settingsShortcutSection());
   }
 
   /* ================= Сохранение / открытие / экспорт ================= */
@@ -1723,6 +2160,8 @@
     const key = e.key.toLowerCase();
 
     if (e.key === 'F5') { e.preventDefault(); setZen(!zen); return; }
+    if (mod && key === ',') { e.preventDefault(); if (settingsOpen()) closeSettings(); else openSettings(); return; }
+    if (e.key === 'Escape' && settingsOpen()) { e.preventDefault(); closeSettings(); return; }
     if (mod && key === 's') { e.preventDefault(); saveDoc(); return; }
     if (mod && key === 'o') { e.preventDefault(); openJsonFile(); return; }
     if (mod && key === 'enter' && t === jsonEditor) { e.preventDefault(); applyJsonEditor(); return; }

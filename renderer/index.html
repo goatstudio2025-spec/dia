@@ -75,6 +75,7 @@
           <div class="popover lang-popover" id="langPopover"></div>
         </div>
         <button class="icon-btn" id="btnTheme" type="button" title="Сменить тему"></button>
+        <button class="icon-btn" id="btnSettings" type="button" title="Настройки (Ctrl+,)" aria-label="Настройки" data-i18n-title="Настройки (Ctrl+,)" data-i18n-aria="Настройки"></button>
         <button class="icon-btn" id="btnZen" type="button" title="Режим показа (F5)"></button>
       </div>
     </header>
@@ -171,6 +172,27 @@
     </main>
   </div>
 
+  <div class="modal-backdrop hidden" id="settingsBackdrop">
+    <section class="settings-modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <header class="settings-head">
+        <div class="settings-head-left">
+          <span class="settings-ico" id="settingsHeadIco" aria-hidden="true"></span>
+          <div class="settings-head-txt">
+            <div class="settings-title" id="settingsTitle"></div>
+            <div class="settings-sub" id="settingsSub"></div>
+          </div>
+        </div>
+        <button class="icon-btn" id="btnSettingsClose" type="button"></button>
+      </header>
+      <div class="settings-body" id="settingsBody"></div>
+      <footer class="settings-foot">
+        <button class="btn ghost" id="btnSettingsReset" type="button"></button>
+        <span class="settings-foot-note" id="settingsFootNote"></span>
+        <button class="btn primary" id="btnSettingsDone" type="button"></button>
+      </footer>
+    </section>
+  </div>
+
   <div class="toast-stack" id="toastStack"></div>
 
   <script src="js/icons.js"></script>
@@ -183,6 +205,7 @@
   <script src="js/locales/zh.js"></script>
   <script src="js/locales/tr.js"></script>
   <script src="js/i18n.js"></script>
+  <script src="js/sound.js"></script>
   <script src="js/schema.js"></script>
   <script src="js/flow.js"></script>
   <script src="js/chart.js"></script>

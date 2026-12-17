@@ -560,7 +560,9 @@ app.whenReady().then(async () => {
       D.applyParsed({ mode: 'flow', title: 'Стили', nodes: [{ id: 'a', text: 'Старт', x: 100, y: 100, shape: 'rounded' }, { id: 'b', text: 'Финиш', x: 380, y: 100 }], edges: [{ from: 'a', to: 'b', label: 'да' }] }, {});
       await new Promise((r) => setTimeout(r, 750));
       D.flow.clearSelection();
-      const fontBtns = Array.from(document.querySelectorAll('#panelProps .seg-wrap .seg-btn'));
+      D.openSettings();
+      await new Promise((r) => setTimeout(r, 280));
+      const fontBtns = Array.from(document.querySelectorAll('#settingsBody .font-opt'));
       const fontLabels = fontBtns.map((b) => b.textContent);
       const geo = fontBtns.find((b) => /С засечками/.test(b.textContent));
       if (geo) geo.click();
@@ -568,6 +570,9 @@ app.whenReady().then(async () => {
       const doc1 = D.getDoc();
       const nodeText = document.querySelector('#flowStage .node .node-text');
       const fontFamily = nodeText ? nodeText.getAttribute('font-family') : '';
+      const fontInSettings = !!document.querySelector('#settingsBody .font-opt.active');
+      D.closeSettings();
+      await new Promise((r) => setTimeout(r, 180));
       const findSwitch = (label) => Array.from(document.querySelectorAll('#panelProps .switch-row')).find((r) => r.textContent.includes(label));
       const bgSw = findSwitch('Свой фон');
       if (bgSw) bgSw.querySelector('.switch').click();
@@ -587,9 +592,9 @@ app.whenReady().then(async () => {
       if (straightBtn) straightBtn.click();
       await new Promise((r) => setTimeout(r, 200));
       const newEdgeStyle = D.getDoc().flow.newEdgeStyle;
-      return { fontLabels, font: doc1.settings.font, fontFamily, background: doc2.flow.background, background2: doc2.flow.background2, bgFill, gradColor: gradStop ? gradStop.getAttribute('stop-color') : '', hasGradExport: built.svg.includes('url(#bgGrad)'), newEdgeStyle, segCount: segs.length };
+      return { fontLabels, fontInSettings, font: doc1.settings.font, fontFamily, background: doc2.flow.background, background2: doc2.flow.background2, bgFill, gradColor: gradStop ? gradStop.getAttribute('stop-color') : '', hasGradExport: built.svg.includes('url(#bgGrad)'), newEdgeStyle, segCount: segs.length };
     });
-    check('шрифт схемы применяется к подписям', styleTests.font === 'georgia' && /Georgia/.test(styleTests.fontFamily) && styleTests.fontLabels.length === 4, styleTests);
+    check('шрифт диаграммы выбирается в настройках и применяется к подписям', styleTests.font === 'georgia' && /Georgia/.test(styleTests.fontFamily) && styleTests.fontLabels.length === 4 && styleTests.fontInSettings, styleTests);
     check('градиент фона холста создан и применён (включая экспорт)', !!styleTests.background && !!styleTests.background2 && styleTests.background2 !== styleTests.background && !!styleTests.gradColor && styleTests.bgFill === 'url(#bgGrad)' && styleTests.hasGradExport, styleTests);
     check('настройки формы новых связей работают', styleTests.newEdgeStyle === 'step', styleTests);
 
@@ -931,6 +936,118 @@ app.whenReady().then(async () => {
     await js(() => window.__diag.setTab('props'));
     await sleep(150);
 
+    const settingsTests = await js(async () => {
+      const D = window.__diag;
+      D.setTab('props');
+      D.flow.clearSelection();
+      await new Promise((r) => setTimeout(r, 200));
+      const propsText = document.getElementById('panelProps').innerText;
+      const propsSwatches = document.querySelectorAll('#panelProps .swatch, #panelProps .font-opt').length;
+      const hasSettingsLink = !!Array.from(document.querySelectorAll('#panelProps .btn')).find((b) => /Открыть настройки/.test(b.textContent));
+      const btn = document.getElementById('btnSettings');
+      btn.click();
+      await new Promise((r) => setTimeout(r, 320));
+      const modal = document.getElementById('settingsModal');
+      const body = document.getElementById('settingsBody');
+      const r = modal.getBoundingClientRect();
+      const fits = r.width > 400 && r.left >= -1 && r.top >= -1 && r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1;
+      const noOverflow = body.scrollWidth <= body.clientWidth + 1;
+      const styleCards = document.querySelectorAll('#settingsBody .ui-style-opt').length;
+      const sections = Array.from(document.querySelectorAll('#settingsBody .set-section-title')).map((e) => e.textContent);
+      const themeBefore = getComputedStyle(document.querySelector('.topbar')).backdropFilter;
+      const flatCard = document.querySelector('#settingsBody .ui-style-opt[data-ui-style="flat"]');
+      if (flatCard) flatCard.click();
+      await new Promise((r2) => setTimeout(r2, 120));
+      const flatStyle = document.documentElement.dataset.uiStyle;
+      const flatBackdrop = getComputedStyle(document.querySelector('.topbar')).backdropFilter;
+      const flatShadow = getComputedStyle(document.querySelector('.topbar')).boxShadow;
+      const neonCard = document.querySelector('#settingsBody .ui-style-opt[data-ui-style="neon"]');
+      if (neonCard) neonCard.click();
+      await new Promise((r2) => setTimeout(r2, 120));
+      const neonStyle = document.documentElement.dataset.uiStyle;
+      const neonBorder = getComputedStyle(document.querySelector('.topbar')).borderColor;
+      const serifUi = document.querySelector('#settingsBody .ui-font-opt[data-ui-font="serif"]');
+      if (serifUi) serifUi.click();
+      await new Promise((r2) => setTimeout(r2, 120));
+      const uiFont = document.documentElement.dataset.uiFont;
+      const uiFontCss = getComputedStyle(document.body).fontFamily;
+      const themeOpts = Array.from(document.querySelectorAll('#settingsBody .theme-opt'));
+      if (themeOpts[1]) themeOpts[1].click();
+      await new Promise((r2) => setTimeout(r2, 160));
+      const lightTheme = document.documentElement.dataset.theme;
+      if (themeOpts[0]) themeOpts[0].click();
+      await new Promise((r2) => setTimeout(r2, 160));
+      const darkTheme = document.documentElement.dataset.theme;
+      const glassCard = document.querySelector('#settingsBody .ui-style-opt[data-ui-style="glass"]');
+      if (glassCard) glassCard.click();
+      const sysFont = document.querySelector('#settingsBody .ui-font-opt[data-ui-font="system"]');
+      if (sysFont) sysFont.click();
+      await new Promise((r2) => setTimeout(r2, 120));
+      D.closeSettings();
+      await new Promise((r2) => setTimeout(r2, 150));
+      const closed = document.getElementById('settingsBackdrop').classList.contains('hidden');
+      return { propsSwatches, hasSettingsLink, propsHasPaletteTitle: propsText.includes('Палитра'), fits, noOverflow, styleCards, sections, themeBefore, flatStyle, flatBackdrop, flatShadow, neonStyle, neonBorder, uiFont, uiFontCss, lightTheme, darkTheme, closed, styleBack: document.documentElement.dataset.uiStyle };
+    });
+    check('настройки: отдельное окно (стиль интерфейса, тема, палитра, шрифты) вне свойств, без обрезки', settingsTests.propsSwatches === 0 && !settingsTests.propsHasPaletteTitle && settingsTests.hasSettingsLink && settingsTests.fits && settingsTests.noOverflow && settingsTests.styleCards === 3 && ['Стиль интерфейса', 'Оформление', 'Шрифты', 'Анимации', 'Звуки'].every((t) => settingsTests.sections.includes(t)) && settingsTests.flatStyle === 'flat' && settingsTests.flatBackdrop === 'none' && settingsTests.flatShadow === 'none' && settingsTests.neonStyle === 'neon' && settingsTests.uiFont === 'serif' && /Georgia/i.test(settingsTests.uiFontCss) && settingsTests.lightTheme === 'light' && settingsTests.darkTheme === 'dark' && settingsTests.closed && settingsTests.styleBack === 'glass', settingsTests);
+
+    const soundTests = await js(async () => {
+      const D = window.__diag;
+      D.applyParsed({ mode: 'flow', title: 'Звуки', nodes: [{ id: 'a', text: 'A', x: 100, y: 100 }, { id: 'b', text: 'B', x: 380, y: 100 }], edges: [] }, {});
+      await new Promise((r) => setTimeout(r, 700));
+      D.flow.clearSelection();
+      D.resetSound();
+      const s0 = D.soundState();
+      const btn = document.getElementById('btnSettings');
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 7 }));
+      await new Promise((r) => setTimeout(r, 80));
+      const afterClick = D.soundState();
+      D.resetSound();
+      const shape = document.querySelector('#flowStage .node[data-id="a"] .node-shape');
+      const r = shape.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      shape.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: cx, clientY: cy, button: 0, pointerId: 8 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: cx + 70, clientY: cy + 44, pointerId: 8 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: cx + 70, clientY: cy + 44, pointerId: 8 }));
+      await new Promise((r2) => setTimeout(r2, 140));
+      const afterDrag = D.soundState();
+      D.openSettings();
+      await new Promise((r2) => setTimeout(r2, 280));
+      const soundRow = Array.from(document.querySelectorAll('#settingsBody .switch-row')).find((row) => row.textContent.includes('Звуки интерфейса'));
+      const soundSwitch = soundRow ? soundRow.querySelector('.switch') : null;
+      const initialSoundRow = !!soundRow && soundRow.querySelector('.switch').classList.contains('on');
+      if (soundSwitch) soundSwitch.click();
+      await new Promise((r2) => setTimeout(r2, 160));
+      const offPref = D.getPrefs().sounds;
+      const offState = D.soundState();
+      const optsDisabled = Array.from(document.querySelectorAll('#settingsBody .sound-opt')).every((b) => b.disabled);
+      const testsDisabled = Array.from(document.querySelectorAll('#settingsBody .sound-test')).every((b) => b.disabled);
+      if (soundSwitch) soundSwitch.click();
+      await new Promise((r2) => setTimeout(r2, 140));
+      const onPref = D.getPrefs().sounds;
+      const glassBtn = document.querySelector('#settingsBody .sound-opt[data-sound-theme="glass"]');
+      D.resetSound();
+      if (glassBtn) glassBtn.click();
+      await new Promise((r2) => setTimeout(r2, 140));
+      const themePref = D.getPrefs().soundTheme;
+      const themeSound = D.soundState();
+      const volField = Array.from(document.querySelectorAll('#settingsBody .field')).find((f) => f.querySelector('.field-label') && /Громкость/.test(f.querySelector('.field-label').textContent));
+      let volPref = null;
+      if (volField) {
+        const inp = volField.querySelector('input[type=range]');
+        inp.value = '30';
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r2) => setTimeout(r2, 100));
+        volPref = D.getPrefs().soundVolume;
+      }
+      D.closeSettings();
+      D.setPref('soundTheme', 'soft');
+      D.setPref('soundVolume', 0.55);
+      D.setPref('sounds', true);
+      return { hasCtxOrFailed: s0.hasCtx || s0.failed, clickPlayed: afterClick.played, clickLast: afterClick.last, dragPlayed: afterDrag.played, dragLast: afterDrag.last, initialSoundRow, offPref, offStateEnabled: offState.enabled, optsDisabled, testsDisabled, onPref, themePref, themeSoundLast: themeSound.last, volPref };
+    });
+    check('звуки: отклик на нажатие и перенос, выключение, громкость и звуковая тема', soundTests.hasCtxOrFailed && soundTests.clickPlayed >= 1 && soundTests.clickLast === 'tap' && soundTests.dragPlayed >= 3 && soundTests.dragLast === 'drop' && soundTests.initialSoundRow && soundTests.offPref === false && soundTests.offStateEnabled === false && soundTests.optsDisabled && soundTests.testsDisabled && soundTests.onPref === true && soundTests.themePref === 'glass' && soundTests.themeSoundLast === 'tap' && soundTests.volPref === 0.3, soundTests);
+
     /* ---------- 11. Темы, палитры, окна меньшего размера ---------- */
     const themeRes = await js(async () => {
       const D = window.__diag;
@@ -942,12 +1059,17 @@ app.whenReady().then(async () => {
       await new Promise((r) => setTimeout(r, 200));
       const after = document.documentElement.dataset.theme;
       const accentBefore = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-      // палитра из панели холста
+      // палитра из окна настроек
       D.flow.clearSelection();
-      const swatches = document.querySelectorAll('#panelProps .swatch');
+      D.openSettings();
+      await new Promise((r) => setTimeout(r, 250));
+      const swatches = document.querySelectorAll('#settingsBody .pal-opt');
       swatches[1].click(); // ocean
+      await new Promise((r) => setTimeout(r, 160));
       const pal = D.getDoc().settings.palette;
       const accentAfter = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+      D.closeSettings();
+      await new Promise((r) => setTimeout(r, 160));
       return { before, after, smooth, accentBefore, accentAfter, pal, swatches: swatches.length, flowBg: getComputedStyle(document.getElementById('flowStage').parentElement).backgroundImage.slice(0, 30) };
     });
     check('переключение тёмной/светлой темы', themeRes.before === 'dark' && themeRes.after === 'light', themeRes);
@@ -979,6 +1101,26 @@ app.whenReady().then(async () => {
     });
     check('окно 1100×700: элементы помещаются без наложений', compact.issues.length === 0 && !compact.overflowX && compact.stage[0] > 600 && compact.stage[1] > 400, compact);
     await shot('09-compact-light.png');
+
+    const compactSettings = await js(async () => {
+      const D = window.__diag;
+      D.openSettings();
+      await new Promise((r) => setTimeout(r, 320));
+      const modal = document.getElementById('settingsModal');
+      const body = document.getElementById('settingsBody');
+      const head = document.querySelector('.settings-head').getBoundingClientRect();
+      const foot = document.querySelector('.settings-foot').getBoundingClientRect();
+      const r = modal.getBoundingClientRect();
+      const fits = r.left >= -1 && r.top >= -1 && r.right <= window.innerWidth + 1 && r.bottom <= window.innerHeight + 1;
+      const noH = body.scrollWidth <= body.clientWidth + 1;
+      const footerVisible = foot.bottom <= r.bottom + 1 && foot.top >= head.bottom - 1;
+      const scrollable = body.scrollHeight >= body.clientHeight;
+      const out = { fits, noH, footerVisible, scrollable, vw: window.innerWidth, vh: window.innerHeight, modal: [Math.round(r.width), Math.round(r.height)], bodyClient: body.clientHeight, bodyScroll: body.scrollHeight };
+      D.closeSettings();
+      await new Promise((r2) => setTimeout(r2, 150));
+      return out;
+    });
+    check('окно настроек помещается в 1100×700: шапка и кнопки видны, контент прокручивается', compactSettings.fits && compactSettings.noH && compactSettings.footerVisible && compactSettings.scrollable, compactSettings);
 
     win.setBounds({ x: 40, y: 40, width: 1480, height: 920 });
     await sleep(500);

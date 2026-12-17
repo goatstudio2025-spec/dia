@@ -600,6 +600,11 @@
       if (this.on.select) this.on.select();
     }
 
+    _sound(kind) {
+      if (!this.on.sound) return;
+      try { this.on.sound(kind); } catch (e) { /* звук не должен мешать работе */ }
+    }
+
     getSelectionInfo() {
       const doc = this.getDoc();
       if (this.sel.kind === 'node') {
@@ -851,11 +856,13 @@
       }
       if (handle && this.sel.kind === 'node' && this.sel.ids.size === 1) {
         const node = this.nodeMap.get([...this.sel.ids][0]);
+        this._sound('tap');
         this.drag = { type: 'resize', id: node.id, start: this._clientToWorld(evt.clientX, evt.clientY), w0: node.w, h0: node.h, changed: false };
         return;
       }
       if (portEl && nodeG) {
         const side = portEl.getAttribute('data-port');
+        this._sound('tap');
         this.drag = { type: 'connect', from: nodeG.dataset.id, side };
         this.svg.classList.add('connecting');
         this.previewLayer.innerHTML = '';
@@ -872,6 +879,7 @@
       }
       if (nodeG) {
         const id = nodeG.dataset.id;
+        this._sound('tap');
         if (evt.shiftKey) {
           this.selectNode(id, true);
         } else if (!this.isNodeSelected(id)) {
@@ -888,6 +896,7 @@
         return;
       }
       if (edgeG) {
+        this._sound('tap');
         this.selectEdge(edgeG.dataset.id);
         return;
       }
@@ -926,7 +935,9 @@
       if (d.type === 'drag') {
         let dx = p.x - d.start.x, dy = p.y - d.start.y;
         if (!d.moved && Math.hypot(dx, dy) * this.view.k < 3) return;
+        const firstMove = !d.moved;
         d.moved = true;
+        if (firstMove) this._sound('pick');
         for (const [sid, st] of d.starts) {
           const n = this.nodeMap.get(sid);
           if (!n) continue;
@@ -1003,6 +1014,7 @@
       if (d.type === 'drag') {
         this.svg.classList.remove('dragging');
         if (d.moved) {
+          this._sound('drop');
           if (this.on.commit) this.on.commit();
           if (this.on.change) this.on.change();
         }
@@ -1010,6 +1022,7 @@
       }
       if (d.type === 'resize') {
         if (d.changed) {
+          this._sound('drop');
           if (this.on.commit) this.on.commit();
           if (this.on.change) this.on.change();
         }
@@ -1032,6 +1045,7 @@
             label: '', style: ['bezier', 'straight', 'step'].includes(flow.newEdgeStyle) ? flow.newEdgeStyle : 'bezier', color: '', width: 2, dash: 'none', arrow: 'end', animated: flow.newEdgeAnimated !== false, opacity: 1,
           };
           flow.edges.push(edge);
+          this._sound('connect');
           this.selectEdge(edge.id);
           this.render();
           if (this.on.commit) this.on.commit();
@@ -1062,6 +1076,7 @@
       const p = this._clientToWorld(evt.clientX, evt.clientY);
       const node = this._newNode(this._snap(p.x - 90, flow), this._snap(p.y - 34, flow));
       flow.nodes.push(node);
+      this._sound('pop');
       this.sel = { kind: 'node', ids: new Set([node.id]), edgeId: null };
       this.render();
       if (this.on.commit) this.on.commit();
