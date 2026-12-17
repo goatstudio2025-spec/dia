@@ -85,7 +85,10 @@
     chart = new ChartRenderer({
       container: $('#chartStage'),
       getDoc: () => doc,
-      on: { zoom: (k) => { if (doc && doc.mode === 'chart') updateZoomLabel(k); } },
+      on: {
+        zoom: (k) => { if (doc && doc.mode === 'chart') updateZoomLabel(k); },
+        empty: (state) => updateChartEmpty(state),
+      },
     });
 
     document.addEventListener('i18n:change', onLanguageChanged);
@@ -718,6 +721,12 @@
     $('#emptyIco').innerHTML = Icons.get('sparkle', 27);
     $('#btnEmptyAdd').innerHTML = Icons.get('plus', 16) + `<span>${T('Добавить блок')}</span>`;
     $('#btnEmptyTpl').innerHTML = Icons.get('layers', 16) + `<span>${T('Шаблоны')}</span>`;
+    const chartEmptyIco = $('#chartEmptyIco');
+    if (chartEmptyIco) chartEmptyIco.innerHTML = Icons.get('sparkle', 27);
+    const btnChartEmptyAdd = $('#btnChartEmptyAdd');
+    if (btnChartEmptyAdd) btnChartEmptyAdd.innerHTML = Icons.get('plus', 16) + `<span>${T('Добавить ряд')}</span>`;
+    const btnChartEmptyTpl = $('#btnChartEmptyTpl');
+    if (btnChartEmptyTpl) btnChartEmptyTpl.innerHTML = Icons.get('layers', 16) + `<span>${T('Шаблоны')}</span>`;
 
     $('#btnArrange').innerHTML = Icons.get('layers', 15) + `<span>${T('Упорядочить')}</span>`;
     $('#btnArrange').title = T('Автоматически расставить блоки по уровням');
@@ -847,6 +856,7 @@
     $('#chartStage').classList.toggle('hidden', mode !== 'chart');
     $('#flowToolbar').classList.toggle('hidden', mode !== 'flow');
     $('#chartToolbar').classList.toggle('hidden', mode !== 'chart');
+    if (mode !== 'chart') { const ce = $('#chartEmpty'); if (ce) ce.classList.add('hidden'); }
     $('#zoomControls').classList.remove('hidden');
     updateZoomLabel();
     updateStageInsets();
@@ -880,6 +890,24 @@
   function updateFlowEmpty() {
     const empty = doc.mode === 'flow' && doc.flow.nodes.length === 0;
     $('#flowEmpty').classList.toggle('hidden', !empty);
+  }
+
+  function updateChartEmpty(state) {
+    const box = $('#chartEmpty');
+    if (!box) return;
+    const show = !!(doc && doc.mode === 'chart' && state && state.empty);
+    box.classList.toggle('hidden', !show);
+    if (!show) return;
+    const title = $('#chartEmptyTitle');
+    if (title) title.textContent = state.title || T('Пока нет данных');
+    const txt = $('#chartEmptyText');
+    if (txt) {
+      const hint = state.hint === undefined ? T('Добавьте ряды в панели справа или вставьте JSON') : state.hint;
+      txt.textContent = hint;
+      txt.classList.toggle('hidden', !hint);
+    }
+    const addBtn = $('#btnChartEmptyAdd');
+    if (addBtn) addBtn.classList.toggle('hidden', !!(doc.chart.series.length > 0 && doc.chart.labels.length > 0));
   }
 
   function updateStatus() {
@@ -1240,6 +1268,10 @@
     $('#zoomFit').addEventListener('click', () => zoomFit());
     $('#btnEmptyAdd').addEventListener('click', () => flow.addNode('rounded'));
     $('#btnEmptyTpl').addEventListener('click', () => togglePopover('templatesPopover'));
+    const chartEmptyAdd = $('#btnChartEmptyAdd');
+    if (chartEmptyAdd) chartEmptyAdd.addEventListener('click', () => addChartRow());
+    const chartEmptyTpl = $('#btnChartEmptyTpl');
+    if (chartEmptyTpl) chartEmptyTpl.addEventListener('click', () => togglePopover('templatesPopover'));
   }
 
   function buildToolbars() {
@@ -1839,6 +1871,23 @@
 
   /* ================= Свойства: режим графика ================= */
 
+  function addChartRow() {
+    if (!doc || doc.mode !== 'chart') return;
+    const ch = doc.chart;
+    if (!ch.labels.length) ch.labels = [1, 2, 3, 4].map((n) => T('Кат. {n}', { n }));
+    const n = ch.labels.length;
+    const seed = ch.series.length;
+    const values = [];
+    for (let i = 0; i < n; i++) values.push(18 + ((i * 9 + seed * 14) % 42));
+    ch.series.push({ name: T('Ряд {n}', { n: seed + 1 }), values, color: '' });
+    chart.resetHidden();
+    chart.render({ animate: true });
+    applyModeUI();
+    refreshJson(false);
+    pushHistory();
+    renderProps();
+  }
+
   function buildChartProps(panel) {
     const ch = doc.chart;
     const kindName = T((Schema.CHART_KINDS.find((k) => k.id === ch.kind) || { name: 'График' }).name);
@@ -1921,20 +1970,7 @@
     });
     dCard.appendChild(field(T('Ряды: название и значения'), seriesWrap));
     const addRow = el('button', { class: 'btn ghost sm', type: 'button' }, icoSpan('plus', 14), el('span', { text: T('Добавить ряд') }));
-    addRow.addEventListener('click', () => {
-      if (!ch.labels.length) ch.labels = [1, 2, 3, 4].map((n) => T('Кат. {n}', { n }));
-      const n = ch.labels.length;
-      const seed = ch.series.length;
-      const values = [];
-      for (let i = 0; i < n; i++) values.push(18 + ((i * 9 + seed * 14) % 42));
-      ch.series.push({ name: T('Ряд {n}', { n: seed + 1 }), values, color: '' });
-      chart.resetHidden();
-      chart.render({ animate: true });
-      pushHistory();
-      refreshJson(false);
-      renderProps();
-      applyModeUI();
-    });
+    addRow.addEventListener('click', () => addChartRow());
     dCard.appendChild(addRow);
     secData.appendChild(dCard);
     panel.appendChild(secData);

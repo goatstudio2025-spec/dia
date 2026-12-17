@@ -43,6 +43,7 @@ First public release of **Dia** (Russian: **Диа**).
 - Window resizing no longer makes chart/properties text overlap panels (safe top inset, wrapping and containment).
 - Zen/fullscreen mode can always be exited: a floating **Exit** button is shown, and Esc now works even when an input or text area has focus.
 - Status-bar instructional hints (legend clicks, chart hover) were removed.
+- Empty chart state now uses the same card as the empty flow canvas and stays fixed on screen while panning or zooming; it can add a first series or open templates.
 - Bar corner radius moved from Properties to the Settings window and now applies globally (templates and JSON cannot override it).
 - Performance: batched pointer moves with requestAnimationFrame, partial edge updates instead of full edge rebuilds, cached theme/series-switch DOM updates, lazy JSON/Properties rendering, lighter backdrop blur.
 - Templates popover painting under the chart canvas; equal template columns with no horizontal overflow.

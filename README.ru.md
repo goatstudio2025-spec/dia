@@ -209,7 +209,7 @@ Dia/
 ├─ skill/dia/
 │  ├─ SKILL.md           скилл для агента (копируется в ~/.free-pi/agent/skills/)
 │  └─ references/json-format.md   полный справочник формата JSON
-├─ dev-test.js           106 автопроверок приложения (npm test)
+├─ dev-test.js           107 автопроверок приложения (npm test)
 ├─ dev-shots.js          генератор скриншотов (npm run shots)
 ├─ screenshots/          примеры экранов
 ├─ dist/                 сборка: Dia-Setup-1.0.0.exe, Dia-Portable-1.0.0.exe и win-unpacked/
@@ -226,7 +226,7 @@ Dia/
 ## Проверка
 
 ```bash
-npm test          # 106 проверок приложения в реальном окне Electron: загрузка, свойства, мышь, связи, шаблоны, JSON, история и diff, разница рядов, выбор ряда, 8 языков, Zen, CSV, экспорт, раскладка
+npm test          # 107 проверок приложения в реальном окне Electron: загрузка, свойства, мышь, связи, шаблоны, JSON, история и diff, разница рядов, выбор ряда, 8 языков, Zen, CSV, экспорт, раскладка
 npm run test:mcp  # 33 проверки MCP-сервера через SDK-клиент: инструменты, JSON, авто-раскладка, diff, рендер PNG/SVG
 npm run shots     # пересоздать скриншоты в screenshots/
 npm run install:mcp  # переустановить MCP-сервер и скилл в конфиг агента (с резервной копией mcp.json)

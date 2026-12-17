@@ -597,6 +597,11 @@ button, input, textarea, select { font-family: inherit; }
 .empty-title { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
 .empty-text { font-size: 13.5px; color: var(--text-2); line-height: 1.5; margin-bottom: 18px; }
 .empty-actions { display: flex; gap: 8px; justify-content: center; }
+/* Пустой график: карточка как у схемы, закреплена на экране (не двигается с view) */
+.chart-empty { z-index: 4; }
+.chart-empty .empty-card { pointer-events: none; }
+.chart-empty .empty-actions .btn { pointer-events: auto; }
+.chart-empty .empty-text.hidden { display: none; }
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 

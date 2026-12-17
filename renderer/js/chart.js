@@ -183,6 +183,7 @@
       this.hideTip();
       this._build({ animate: opts.animate === true, host: this.host, static: false });
       this._applyView();
+      if (this.on.empty) this.on.empty(this._emptyState);
     }
 
     buildExportSVG() {
@@ -242,6 +243,7 @@
       this.chart = chart;
 
       const host = opts.host;
+      this._emptyState = null;
       host.innerHTML = '';
       const root = svg('svg', {
         class: 'chart-svg', xmlns: 'http://www.w3.org/2000/svg',
@@ -304,14 +306,19 @@
     }
 
     _drawEmpty(root, C, opts, titleText, hintText) {
+      const title = titleText || T('Пока нет данных');
+      const sub = hintText === undefined ? T('Добавьте ряды в панели справа или вставьте JSON') : hintText;
+      this._emptyState = { empty: true, title, hint: sub };
+      // На экране пустое состояние показывает HTML-карточка поверх сцены
+      // (не двигается при панораме/масштабе). В SVG оно нужно только для экспорта.
+      if (!opts.static) return;
       const g = svg('g', { class: 'chart-empty' });
       g.appendChild(svg('rect', { x: 290, y: 205, width: 420, height: 210, rx: 26, fill: 'none', stroke: C.axis, 'stroke-width': 1.5, 'stroke-dasharray': '8 8' }));
       g.appendChild(svg('path', {
         d: 'M 462 305 V 275 M 500 305 V 252 M 538 305 V 288 M 448 320 H 552',
         fill: 'none', stroke: C.muted, 'stroke-width': 4, 'stroke-linecap': 'round',
       }));
-      g.appendChild(svg('text', { x: 500, y: 356, 'text-anchor': 'middle', 'font-size': 19, 'font-weight': 600, fill: C.text, text: titleText || T('Пока нет данных') }));
-      const sub = hintText === undefined ? T('Добавьте ряды в панели справа или вставьте JSON') : hintText;
+      g.appendChild(svg('text', { x: 500, y: 356, 'text-anchor': 'middle', 'font-size': 19, 'font-weight': 600, fill: C.text, text: title }));
       if (sub) g.appendChild(svg('text', { x: 500, y: 384, 'text-anchor': 'middle', 'font-size': 13.5, fill: C.muted, text: sub }));
       root.appendChild(g);
     }
