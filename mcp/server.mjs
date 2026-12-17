@@ -364,7 +364,7 @@ process.on('SIGTERM', () => { cleanupWorker(); process.exit(0); });
 const server = new McpServer(
   { name: 'dia', version: '1.0.0' },
   {
-    instructions: '«Диа»: создание и редактирование схем (блоки и связи) и графиков (bar, hbar, line, area, pie, donut, radar), проверка JSON, сравнение версий (diff), рендер в SVG/PNG, хранение .json в папке «' + DIAGRAMS_DIR + '» и открытие диаграмм в настольном приложении. Поддерживаются шрифты (system, arial, georgia, mono), градиент фона схемы, точки привязки связей (fromPort/toPort), настройки графиков (ticks, barRadius, lineWidth, showPoints, showDiff — полоски разницы между рядами, seriesIndex — выбор ряда для круговой/кольцевой) и плавные анимации.',
+    instructions: '«Диа»: создание и редактирование схем (блоки и связи) и графиков (bar, hbar, line, area, pie, donut, radar), проверка JSON, сравнение версий (diff), рендер в SVG/PNG, хранение .json в папке «' + DIAGRAMS_DIR + '» и открытие диаграмм в настольном приложении. Поддерживаются шрифты (system, arial, georgia, mono), точки привязки связей (fromPort/toPort), настройки графиков (barRadius, lineWidth, showPoints, seriesIndex — выбор ряда для круговой/кольцевой); сетка, легенда, значения и разница между рядами всегда включены, деления оси считаются автоматически. Свой фон схемы убран, сетка/привязка/шаг 10 зафиксированы.',
   }
 );
 
@@ -411,7 +411,7 @@ server.registerTool('get_examples', {
 
 server.registerTool('validate_json', {
   title: 'Проверить JSON диаграммы',
-  description: 'Проверить JSON для «Диа»: синтаксис, структуру, связи на существующие блоки. Возвращает нормализованный документ, предупреждения и краткое описание. Ничего не сохраняет. Понимает новые поля: settings.font, flow.background2 (градиент фона), flow.newEdgeStyle/newEdgeAnimated, edge.fromPort/toPort (auto|t|r|b|l), chart.options.ticks/barRadius/lineWidth/showPoints/showDiff/seriesIndex.',
+  description: 'Проверить JSON для «Диа»: синтаксис, структуру, связи на существующие блоки. Возвращает нормализованный документ, предупреждения и краткое описание. Ничего не сохраняет. Понимает поля: settings.font, flow.newEdgeStyle/newEdgeAnimated, edge.fromPort/toPort (auto|t|r|b|l), chart.options.barRadius/lineWidth/showPoints/seriesIndex. Холст схемы зафиксирован (background пустой, grid/snap true, snapStep 10), сетка/легенда/значения/разница графиков всегда включены, stacked и ticks убраны.',
   inputSchema: {
     json: JsonSpec,
   },
@@ -431,7 +431,7 @@ server.registerTool('validate_json', {
 
 server.registerTool('create_diagram', {
   title: 'Создать диаграмму',
-  description: 'Создать схему или график: из шаблона (template), из JSON (json — полный документ, сокращённые nodes/edges или type/labels/series, Chart.js datasets) или с нуля. Сохраняет .json в папку диаграмм и возвращает имя (name) для рендера и открытия. Если у блоков схемы не указаны координаты x/y, они расставляются автоматически (layout). Поддерживает шрифты (settings.font), градиент фона (flow.background2), точки привязки связей (fromPort/toPort) и тонкие опции графиков (chart.options.ticks, barRadius, lineWidth, showPoints, showDiff, seriesIndex).',
+  description: 'Создать схему или график: из шаблона (template), из JSON (json — полный документ, сокращённые nodes/edges или type/labels/series, Chart.js datasets) или с нуля. Сохраняет .json в папку диаграмм и возвращает имя (name) для рендера и открытия. Если у блоков схемы не указаны координаты x/y, они расставляются автоматически (layout). Поддерживает шрифты (settings.font), точки привязки связей (fromPort/toPort) и тонкие опции графиков (chart.options.barRadius, lineWidth, showPoints, seriesIndex).',
   inputSchema: {
     title: z.string().optional().describe('Название диаграммы (заголовок и имя файла)'),
     name: z.string().optional().describe('Имя файла без .json (по умолчанию из title)'),
@@ -686,7 +686,7 @@ server.registerTool('open_in_app', {
 
 server.registerTool('diff_diagrams', {
   title: 'Сравнить две диаграммы',
-  description: 'Сравнить две версии диаграммы (имя сохранённого файла, путь к .json или JSON) и вернуть различия: что добавлено, удалено и изменено — блоки, связи, текст, цвета, точки привязки, категории, ряды, опции графиков, шрифт, градиент фона, тема, палитра. Удобно, чтобы проверить правки перед рендером или описать изменения пользователю.',
+  description: 'Сравнить две версии диаграммы (имя сохранённого файла, путь к .json или JSON) и вернуть различия: что добавлено, удалено и изменено — блоки, связи, текст, цвета, точки привязки, категории, ряды, опции графиков, шрифт. Удобно, чтобы проверить правки перед рендером или описать изменения пользователю.',
   inputSchema: {
     left: z.union([z.string(), z.record(z.any())]).describe('Первая (старая) диаграмма: имя сохранённого файла, путь к .json или JSON'),
     right: z.union([z.string(), z.record(z.any())]).describe('Вторая (новая) диаграмма: имя сохранённого файла, путь к .json или JSON'),

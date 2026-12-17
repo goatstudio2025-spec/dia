@@ -396,4 +396,12 @@ window.I18N_LOCALES.es = {
   'Тёплые низкие ноты': 'Notas cálidas y graves',
   'Стеклянные': 'Cristalinos',
   'Лёгкий звонкий отклик': 'Respuesta ligera y sonora',
+
+  'Выберите язык': 'Elige idioma',
+  'Потом откроются настройки': 'Después se abrirán los ajustes',
+  'Ширина панели': 'Ancho del panel',
+  'Сохранено версий: {n}': 'Versiones guardadas: {n}',
+  'Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.': 'Aún no hay versiones. Pulsa «Guardar» para crear la primera.',
+  'Версия №{a} → текущая': 'Versión n.º {a} → actual',
+  'Столбцы: три ряда данных': 'Columnas: tres series de datos',
 };

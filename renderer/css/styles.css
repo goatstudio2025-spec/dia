@@ -1235,8 +1235,8 @@ html[data-theme='dark'] .chart-tip { background: #1a2442; }
 .pie-slice { transition: transform 0.3s cubic-bezier(0.34, 1.45, 0.64, 1), filter 0.24s ease; cursor: pointer; }
 .bar-shape { transition: filter 0.22s ease; }
 .bar-shape:hover { filter: brightness(1.14) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.3)); }
-.legend-item { transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1); cursor: pointer; }
-.legend-item:hover { opacity: 0.78; transform: translateY(-1px); }
+.legend-item { transition: opacity 0.25s ease; cursor: pointer; }
+.legend-item:hover { opacity: 0.78; }
 .legend-item.off { opacity: 0.42; }
 
 /* ---------- История и различия ---------- */
@@ -1743,4 +1743,104 @@ html[data-ui-style='neon'] .tool-btn:hover {
   .set-cols { grid-template-columns: 1fr; }
   .font-grid, .ui-font-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-foot-note { display: none; }
+}
+
+/* ================= Масштабирование панели свойств и график ================= */
+.workspace { gap: 0; }
+.panel-resizer {
+  flex: 0 0 12px;
+  width: 12px;
+  align-self: stretch;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+}
+.panel-resizer::before {
+  content: '';
+  width: 3px;
+  height: 46px;
+  border-radius: 4px;
+  background: var(--panel-border);
+  transition: background 0.18s, height 0.18s;
+}
+.panel-resizer:hover::before,
+.panel-resizer:active::before { background: var(--accent); height: 70px; }
+body.resizing-panel, body.resizing-panel * { cursor: col-resize !important; user-select: none !important; }
+body.zen .panel-resizer { display: none !important; }
+.sidebar { width: 344px; min-width: 260px; max-width: 620px; }
+
+/* Стабильная вёрстка панелей при любой ширине окна: текст переносится, а не наезжает */
+.sidebar, .tab-panel, .prop-card, .field, .series-row, .settings-body { min-width: 0; }
+.field-label { flex-wrap: wrap; min-width: 0; }
+.field-label > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.seg-btn { white-space: normal; overflow-wrap: anywhere; }
+.series-head .inp { flex: 1 1 80px; min-width: 0; }
+.btn-row { flex-wrap: wrap; }
+.prop-context .pc-name, .prop-context .pc-sub { overflow-wrap: anywhere; }
+.settings-title, .settings-sub, .set-hint, .ui-style-desc, .sound-opt-desc { overflow-wrap: anywhere; }
+
+/* График: масштабирование и безопасный отступ под панель инструментов */
+.chart-svg-host { transform-origin: 50% 50%; will-change: transform; transition: none; }
+.chart-stage.panning { cursor: grabbing; }
+.chart-svg-host { inset: 0; }
+.chart-stage { --chart-top: 64px; }
+.chart-svg-host { top: var(--chart-top); }
+.chart-series-switch { top: var(--chart-top); max-width: calc(100% - 28px); }
+.chart-tip { max-width: min(320px, calc(100% - 16px)); white-space: normal; }
+
+/* Легенда: подъём только opacity, без CSS transform (он ломал SVG translate) */
+.legend-item { transition: opacity 0.25s ease; cursor: pointer; }
+.legend-item:hover { opacity: 0.78; }
+.legend-item.off { opacity: 0.42; }
+.pie-legend-row { transition: opacity 0.2s ease; }
+.pie-legend-row:hover { opacity: 0.82; }
+
+/* ================= Первый запуск: выбор языка ================= */
+#langBackdrop { z-index: 140; }
+.lang-modal {
+  width: min(520px, 100%);
+  max-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 22px;
+  background: var(--panel-solid);
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--shadow);
+  animation: modalIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.lang-modal-head { display: flex; align-items: center; gap: 12px; }
+.lang-onboard-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; overflow-y: auto; padding: 2px; }
+.lang-onboard-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--field-border);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.18s, background 0.18s, transform 0.15s;
+}
+.lang-onboard-item:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+.lang-onboard-item.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-ring); }
+.lang-onboard-name { min-width: 0; overflow-wrap: anywhere; }
+.lang-onboard-code { font-size: 11px; font-weight: 700; color: var(--text-3); flex-shrink: 0; }
+.lang-onboard-item.active .lang-onboard-code { color: var(--accent); }
+
+/* Плавность и производительность: изолируем перерисовку панелей */
+.stage-card, .sidebar { contain: layout paint; }
+@media (max-width: 720px) {
+  .lang-onboard-list { grid-template-columns: 1fr; }
 }

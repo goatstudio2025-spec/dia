@@ -12,6 +12,7 @@
   let history = [];
   let historyMeta = [];
   let hIndex = -1;
+  let versions = [];
   let jsonEditor = null;
   let themeKey = '';
   const ui = { tab: 'props', jsonDirty: false, diffIndex: null };
@@ -32,7 +33,13 @@
     { id: 'soft', name: 'Мягкие', desc: 'Тёплые низкие ноты' },
     { id: 'glass', name: 'Стеклянные', desc: 'Лёгкий звонкий отклик' },
   ];
-  const DEFAULT_PREFS = { uiStyle: 'glass', uiFont: 'system', sounds: true, soundVolume: 0.55, soundTheme: 'soft' };
+  const DEFAULT_PREFS = {
+    uiStyle: 'glass', uiFont: 'system',
+    theme: 'dark', palette: 'aurora', diagramFont: 'system',
+    animate: true, speed: 900,
+    sounds: true, soundVolume: 0.55, soundTheme: 'soft',
+    panelWidth: 344,
+  };
   let prefs = loadPrefs();
 
   const scheduleCommit = debounce(() => pushHistory(), 550);
@@ -40,8 +47,17 @@
 
   /* ================= Инициализация ================= */
 
+  function needsOnboarding() {
+    if (I18n.hasQueryLang && I18n.hasQueryLang()) return false;
+    try { return localStorage.getItem('dia.onboarded') !== '1'; } catch (e) { return false; }
+  }
+
   function init() {
     jsonEditor = $('#jsonEditor');
+    // Первый запуск: английский по умолчанию и предложение выбрать язык.
+    if (needsOnboarding()) {
+      try { I18n.setLang('en'); } catch (e) { /* ignore */ }
+    }
     if (window.U && U.setLocale) U.setLocale(I18n.getLang());
     applyPrefs();
     syncSound();
@@ -58,11 +74,15 @@
         change: () => afterChange(),
         live: () => { liveJson(); },
         commit: () => pushHistory(),
-        zoom: (k) => { $('#zoomLabel').textContent = Math.round(k * 100) + '%'; },
+        zoom: (k) => { if (doc && doc.mode === 'flow') updateZoomLabel(k); },
         sound: (kind) => playSound(kind),
       },
     });
-    chart = new ChartRenderer({ container: $('#chartStage'), getDoc: () => doc });
+    chart = new ChartRenderer({
+      container: $('#chartStage'),
+      getDoc: () => doc,
+      on: { zoom: (k) => { if (doc && doc.mode === 'chart') updateZoomLabel(k); } },
+    });
 
     document.addEventListener('i18n:change', onLanguageChanged);
     bindHeader();
@@ -71,6 +91,12 @@
     bindSettings();
     bindKeyboard();
     bindSounds();
+    bindPanelResizer();
+    window.addEventListener('resize', debounce(() => {
+      applyPanelWidth();
+      updateStageInsets();
+      if (doc && doc.mode === 'flow') flow._renderOverlay();
+    }, 80));
 
     // открытие файла из командной строки / второй копии приложения / MCP
     if (window.diaApp && typeof window.diaApp.onOpenFile === 'function') {
@@ -109,19 +135,33 @@
       playSound,
       soundState: () => (window.DiaSound ? window.DiaSound.getState() : null),
       resetSound: () => { if (window.DiaSound) window.DiaSound.resetCount(); },
-      state: () => ({ hIndex, historyLen: history.length, tab: ui.tab, jsonDirty: ui.jsonDirty, diffIndex: ui.diffIndex, zen }),
+      saveDoc: (opts) => saveDoc(opts),
+      versionCount: () => versions.length,
+      getVersions: () => versions.map((v) => ({ snap: v.snap, meta: Object.assign({}, v.meta) })),
+      recordVersion: () => recordVersion(),
+      hasChosenLang: () => I18n.hasChosenLang(),
+      needsOnboarding, chooseOnboardLang: (code) => {
+        try { localStorage.setItem('dia.onboarded', '1'); } catch (e) { /* ignore */ }
+        const box = $('#langBackdrop'); if (box) box.classList.add('hidden');
+        applyLanguage(code); openSettings();
+      },
+      state: () => ({ hIndex, historyLen: history.length, versionsLen: versions.length, tab: ui.tab, jsonDirty: ui.jsonDirty, diffIndex: ui.diffIndex, zen }),
     };
+    maybeShowOnboarding();
   }
 
   function loadInitial(raw) {
     const r = deepClone(raw);
-    r.settings = Object.assign({}, r.settings, { theme: 'dark' });
     const res = Schema.normalizeInput(r, null);
     doc = res.doc;
+    syncDocFromPrefs(doc);
     history = [JSON.stringify(doc)];
     historyMeta = [metaOf(doc)];
     hIndex = 0;
+    versions = [];
+    ui.diffIndex = null;
     chart.resetHidden();
+    chart.resetView(false);
     paint(true);
     refreshJson(true);
     renderProps();
@@ -138,9 +178,15 @@
       if (raw && typeof raw === 'object') {
         if (UI_STYLES.some((x) => x.id === raw.uiStyle)) out.uiStyle = raw.uiStyle;
         if (UI_FONTS.some((x) => x.id === raw.uiFont)) out.uiFont = raw.uiFont;
+        if (raw.theme === 'dark' || raw.theme === 'light') out.theme = raw.theme;
+        if (typeof raw.palette === 'string' && Schema.PALETTES[raw.palette]) out.palette = raw.palette;
+        if (typeof raw.diagramFont === 'string' && Schema.FONTS[raw.diagramFont]) out.diagramFont = raw.diagramFont;
+        if (typeof raw.animate === 'boolean') out.animate = raw.animate;
+        if (typeof raw.speed === 'number' && isFinite(raw.speed)) out.speed = clamp(raw.speed, 200, 2400);
         if (typeof raw.sounds === 'boolean') out.sounds = raw.sounds;
         if (typeof raw.soundVolume === 'number' && isFinite(raw.soundVolume)) out.soundVolume = clamp(raw.soundVolume, 0, 1);
         if (SOUND_THEMES.some((x) => x.id === raw.soundTheme)) out.soundTheme = raw.soundTheme;
+        if (typeof raw.panelWidth === 'number' && isFinite(raw.panelWidth)) out.panelWidth = clamp(raw.panelWidth, 260, 620);
       }
     } catch (e) { /* ignore */ }
     return out;
@@ -159,18 +205,51 @@
     try { if (window.DiaSound) window.DiaSound.play(kind); } catch (e) { /* ignore */ }
   }
 
+  // Оформление хранится глобально и не зависит от шаблонов и проектов.
+  function syncDocFromPrefs(d) {
+    if (!d || !d.settings) return;
+    d.settings.theme = prefs.theme;
+    d.settings.palette = prefs.palette;
+    d.settings.font = prefs.diagramFont;
+    d.settings.animate = prefs.animate !== false;
+    d.settings.speed = prefs.speed || 900;
+  }
+
+  function applyPanelWidth() {
+    const sb = document.getElementById('sidebar');
+    if (!sb) return;
+    const max = Math.max(260, Math.min(620, window.innerWidth - 420));
+    const w = clamp(Number(prefs.panelWidth) || 344, 260, max);
+    sb.style.width = w + 'px';
+  }
+
   function applyPrefs() {
     const html = document.documentElement;
     html.dataset.uiStyle = prefs.uiStyle;
     html.dataset.uiFont = prefs.uiFont;
     const f = UI_FONTS.find((x) => x.id === prefs.uiFont);
     if (f && f.css) html.style.setProperty('--font', f.css); else html.style.removeProperty('--font');
+    const theme = prefs.theme === 'light' ? 'light' : 'dark';
+    const palId = Schema.PALETTES[prefs.palette] ? prefs.palette : 'aurora';
+    const pal = Schema.PALETTES[palId];
+    html.dataset.theme = theme;
+    html.dataset.palette = palId;
+    html.style.setProperty('--accent', pal.a);
+    html.style.setProperty('--accent-2', pal.b);
+    syncDocFromPrefs(doc);
+    applyPanelWidth();
   }
 
   function setPref(key, val) {
     if (key === 'uiStyle' && !UI_STYLES.some((x) => x.id === val)) return;
     if (key === 'uiFont' && !UI_FONTS.some((x) => x.id === val)) return;
     if (key === 'soundTheme' && !SOUND_THEMES.some((x) => x.id === val)) return;
+    if (key === 'theme' && val !== 'dark' && val !== 'light') return;
+    if (key === 'palette' && !Schema.PALETTES[val]) return;
+    if (key === 'diagramFont' && !Schema.FONTS[val]) return;
+    if (key === 'animate') val = !!val;
+    if (key === 'speed') val = clamp(Number(val) || 900, 200, 2400);
+    if (key === 'panelWidth') val = clamp(Number(val) || 344, 260, 620);
     if (key === 'soundVolume') val = clamp(Number(val) || 0, 0, 1);
     if (key === 'sounds') val = !!val;
     if (prefs[key] === val) return;
@@ -184,6 +263,13 @@
       setPref._t = setTimeout(() => html.classList.remove('theme-transition'), 480);
     }
     savePrefs();
+    if (doc && ['theme', 'palette', 'diagramFont', 'animate', 'speed'].includes(key)) {
+      if (key === 'theme' || key === 'palette' || key === 'diagramFont') {
+        paint(false);
+        if (key === 'palette') renderProps();
+      }
+      refreshJson(false);
+    }
     if (settingsOpen()) syncSettingsControls();
   }
 
@@ -211,16 +297,10 @@
     applyPrefs();
     savePrefs();
     if (doc) {
-      doc.settings.theme = 'dark';
-      doc.settings.palette = 'aurora';
-      doc.settings.font = 'system';
-      doc.settings.animate = true;
-      doc.settings.speed = 900;
+      syncDocFromPrefs(doc);
       paint(false);
       refreshJson(false);
       renderProps();
-      pushHistory();
-      syncHistoryPanel();
     }
     if (settingsOpen()) renderSettings();
     playSound('tap');
@@ -306,7 +386,7 @@
     /* --- Оформление: тема и палитра --- */
     const themeOpts = el('div', { class: 'theme-opts' });
     [['dark', T('Тёмная'), 'moon'], ['light', T('Светлая'), 'sun']].forEach(([id, label, ico]) => {
-      const active = doc.settings.theme === id;
+      const active = prefs.theme === id;
       const b = el('button', {
         class: 'theme-opt' + (active ? ' active' : ''), type: 'button',
         dataset: { theme: id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
@@ -314,22 +394,13 @@
         el('span', { class: 'theme-dot', html: Icons.get(ico, 14) }),
         el('span', { text: label })
       );
-      b.addEventListener('click', () => {
-        if (doc.settings.theme === id) return;
-        doc.settings.theme = id;
-        paint(false);
-        pushHistory();
-        refreshJson(false);
-        scheduleCommit.cancel();
-        syncHistoryPanel();
-        syncSettingsControls();
-      });
+      b.addEventListener('click', () => setPref('theme', id));
       themeOpts.appendChild(b);
     });
 
     const palGrid = el('div', { class: 'pal-grid' });
     Object.entries(Schema.PALETTES).forEach(([id, p]) => {
-      const active = doc.settings.palette === id;
+      const active = prefs.palette === id;
       const b = el('button', {
         class: 'pal-opt' + (active ? ' active' : ''), type: 'button',
         dataset: { palette: id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
@@ -339,16 +410,7 @@
       );
       const chip = b.querySelector('.pal-chip');
       if (chip) chip.style.background = `linear-gradient(135deg, ${p.a}, ${p.b} 55%, ${p.colors[2]})`;
-      b.addEventListener('click', () => {
-        if (doc.settings.palette === id) return;
-        doc.settings.palette = id;
-        doc.settings.theme = doc.settings.theme === 'light' ? 'light' : 'dark';
-        paint(false);
-        pushHistory();
-        refreshJson(false);
-        renderProps();
-        syncSettingsControls();
-      });
+      b.addEventListener('click', () => setPref('palette', id));
       palGrid.appendChild(b);
     });
 
@@ -363,7 +425,7 @@
     /* --- Шрифты --- */
     const fontGrid = el('div', { class: 'font-grid' });
     Object.entries(Schema.FONTS).forEach(([id, f]) => {
-      const active = doc.settings.font === id;
+      const active = prefs.diagramFont === id;
       const b = el('button', {
         class: 'font-opt' + (active ? ' active' : ''), type: 'button',
         dataset: { font: id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
@@ -371,15 +433,7 @@
         el('span', { class: 'font-sample', text: 'Aa Бб 123', style: { fontFamily: f.css } }),
         el('span', { class: 'font-name', text: T(f.name) })
       );
-      b.addEventListener('click', () => {
-        if (doc.settings.font === id) return;
-        doc.settings.font = id;
-        paint(false);
-        pushHistory();
-        refreshJson(false);
-        renderProps();
-        syncSettingsControls();
-      });
+      b.addEventListener('click', () => setPref('diagramFont', id));
       fontGrid.appendChild(b);
     });
 
@@ -408,7 +462,6 @@
     body.appendChild(settingsSection(T('Шрифты'), 'text', null, fontsCard));
 
     /* --- Анимации --- */
-    const s = doc.settings;
     const replay = el('button', { class: 'btn ghost sm', type: 'button' },
       el('span', { class: 'prop-ico', html: Icons.get('play', 14) }),
       el('span', { text: T('Проиграть анимацию') })
@@ -418,16 +471,12 @@
       else chart.render({ animate: true });
     });
     const animCard = el('div', { class: 'set-card' },
-      switchRow(T('Анимации включены'), s.animate !== false, (on) => {
-        s.animate = on;
-        refreshJson(false);
-        pushHistory();
-      }),
+      switchRow(T('Анимации включены'), prefs.animate !== false, (on) => { setPref('animate', on); }),
       rangeField(T('Скорость'), {
-        min: 200, max: 2400, step: 100, value: s.speed || 900,
+        min: 200, max: 2400, step: 100, value: prefs.speed || 900,
         format: (v) => T('{v} с', { v: (v / 1000).toFixed(1).replace('.', I18n.getLang() === 'en' || I18n.getLang() === 'zh' ? '.' : ',') }),
-        onInput: (v) => { s.speed = v; refreshJson(false); scheduleCommit(); },
-        onChange: () => pushHistory(),
+        onInput: (v) => { prefs.speed = clamp(v, 200, 2400); syncDocFromPrefs(doc); refreshJson(false); },
+        onChange: (v) => { setPref('speed', v); },
       }),
       el('div', { class: 'set-test-row' }, replay)
     );
@@ -501,9 +550,9 @@
       });
     };
     mark('.ui-style-opt', 'uiStyle', prefs.uiStyle);
-    mark('.theme-opt', 'theme', doc.settings.theme);
-    mark('.pal-opt', 'palette', doc.settings.palette);
-    mark('.font-opt', 'font', doc.settings.font);
+    mark('.theme-opt', 'theme', prefs.theme);
+    mark('.pal-opt', 'palette', prefs.palette);
+    mark('.font-opt', 'font', prefs.diagramFont);
     mark('.ui-font-opt', 'uiFont', prefs.uiFont);
     $$('.sound-opt', $('#settingsBody')).forEach((b) => {
       const on = b.dataset.soundTheme === prefs.soundTheme;
@@ -515,18 +564,81 @@
     $$('.sound-test', $('#settingsBody')).forEach((b) => { b.disabled = !prefs.sounds; });
   }
 
-  function settingsShortcutSection() {
-    const sec = section(T('Оформление и звуки'), 'settings');
-    const btn = el('button', { class: 'btn ghost sm', type: 'button' },
-      icoSpan('settings', 14),
-      el('span', { text: T('Открыть настройки') })
-    );
-    btn.addEventListener('click', openSettings);
-    sec.appendChild(card(el('div', { class: 'settings-link-card' },
-      el('div', { class: 'hint', text: T('Тема, стиль интерфейса, шрифты, анимации и звуки — в отдельном окне настроек.') }),
-      btn
-    )));
-    return sec;
+  function bindPanelResizer() {
+    const rz = $('#panelResizer');
+    const sb = $('#sidebar');
+    if (!rz || !sb) return;
+    let drag = null;
+    rz.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      drag = { sx: e.clientX, w: sb.getBoundingClientRect().width };
+      try { rz.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      document.body.classList.add('resizing-panel');
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const max = Math.max(260, Math.min(620, window.innerWidth - 420));
+      const w = clamp(drag.w + (drag.sx - e.clientX), 260, max);
+      prefs.panelWidth = Math.round(w);
+      applyPanelWidth();
+    });
+    const end = () => {
+      if (!drag) return;
+      drag = null;
+      document.body.classList.remove('resizing-panel');
+      savePrefs();
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    rz.addEventListener('dblclick', () => {
+      prefs.panelWidth = 344;
+      applyPanelWidth();
+      savePrefs();
+    });
+    sb.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const max = Math.max(260, Math.min(620, window.innerWidth - 420));
+      const step = e.deltaY < 0 ? 28 : -28;
+      prefs.panelWidth = Math.round(clamp((prefs.panelWidth || 344) + step, 260, max));
+      applyPanelWidth();
+      savePrefs();
+    }, { passive: false });
+  }
+
+  function buildLangOnboarding() {
+    const list = $('#langOnboardList');
+    if (!list) return;
+    list.innerHTML = '';
+    const cur = I18n.getLang();
+    I18n.LANGS.forEach((l) => {
+      const active = l.id === cur;
+      const b = el('button', {
+        class: 'lang-onboard-item' + (active ? ' active' : ''), type: 'button',
+        dataset: { lang: l.id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
+      },
+        el('span', { class: 'lang-onboard-name', text: l.name }),
+        el('span', { class: 'lang-onboard-code', text: l.short })
+      );
+      b.addEventListener('click', () => {
+        try { localStorage.setItem('dia.onboarded', '1'); } catch (e) { /* ignore */ }
+        const box = $('#langBackdrop');
+        if (box) box.classList.add('hidden');
+        applyLanguage(l.id);
+        openSettings();
+      });
+      list.appendChild(b);
+    });
+    const ico = $('#langHeadIco');
+    if (ico) ico.innerHTML = Icons.get('globe', 19);
+  }
+
+  function maybeShowOnboarding() {
+    if (!needsOnboarding()) return;
+    buildLangOnboarding();
+    const box = $('#langBackdrop');
+    if (box) box.classList.remove('hidden');
   }
 
   function initStaticUI() {
@@ -561,6 +673,8 @@
       settingsBtn.title = T('Настройки (Ctrl+,)');
       settingsBtn.setAttribute('aria-label', T('Настройки'));
     }
+    const rz = $('#panelResizer');
+    if (rz) rz.title = T('Ширина панели');
 
     $('#tabPropsBtn').innerHTML = Icons.get('sliders', 15) + `<span>${T('Свойства')}</span>`;
     $('#tabJsonBtn').innerHTML = Icons.get('code', 15) + '<span>JSON</span>';
@@ -650,10 +764,11 @@
 
   function applyTheme() {
     const html = document.documentElement;
-    const theme = doc.settings.theme === 'light' ? 'light' : 'dark';
-    html.dataset.theme = theme;
-    const palId = Schema.PALETTES[doc.settings.palette] ? doc.settings.palette : 'aurora';
+    syncDocFromPrefs(doc);
+    const theme = prefs.theme === 'light' ? 'light' : 'dark';
+    const palId = Schema.PALETTES[prefs.palette] ? prefs.palette : 'aurora';
     const pal = Schema.PALETTES[palId];
+    html.dataset.theme = theme;
     html.dataset.palette = palId;
     html.style.setProperty('--accent', pal.a);
     html.style.setProperty('--accent-2', pal.b);
@@ -670,6 +785,17 @@
     btn.title = T(theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
   }
 
+  function updateStageInsets() {
+    const stage = document.getElementById('chartStage');
+    const toolbar = doc && doc.mode === 'chart' ? document.getElementById('chartToolbar') : document.getElementById('flowToolbar');
+    const wrap = document.querySelector('.stage-wrap');
+    if (!stage || !wrap || !toolbar || toolbar.classList.contains('hidden')) return;
+    const wr = wrap.getBoundingClientRect();
+    const tr = toolbar.getBoundingClientRect();
+    const top = Math.max(64, Math.min(180, Math.round(tr.bottom - wr.top + 12)));
+    stage.style.setProperty('--chart-top', top + 'px');
+  }
+
   function applyModeUI() {
     const mode = doc.mode === 'chart' ? 'chart' : 'flow';
     $('#modeSwitch').dataset.mode = mode;
@@ -678,7 +804,9 @@
     $('#chartStage').classList.toggle('hidden', mode !== 'chart');
     $('#flowToolbar').classList.toggle('hidden', mode !== 'flow');
     $('#chartToolbar').classList.toggle('hidden', mode !== 'chart');
-    $('#zoomControls').classList.toggle('hidden', mode !== 'flow');
+    $('#zoomControls').classList.remove('hidden');
+    updateZoomLabel();
+    updateStageInsets();
     updateChartSeriesSwitch();
     updateExportState();
     const titleInput = $('#docTitle');
@@ -747,6 +875,7 @@
     return { at: Date.now(), mode: info.mode, title: info.title, detail: info.detail };
   }
 
+  // Стек отмены/повтора (живые снимки редактора).
   function pushHistory() {
     const snap = JSON.stringify(doc);
     if (history[hIndex] === snap) return;
@@ -756,13 +885,24 @@
     historyMeta.push(metaOf(doc));
     if (history.length > 150) { history.shift(); historyMeta.shift(); }
     hIndex = history.length - 1;
-    ui.diffIndex = null;
     updateUndoRedo();
     syncHistoryPanel();
   }
 
+  // Сохранённые версии документа — появляются только при сохранении.
+  function recordVersion() {
+    const snap = JSON.stringify(doc);
+    if (versions.length && versions[versions.length - 1].snap === snap) return false;
+    versions.push({ snap, meta: metaOf(doc) });
+    if (versions.length > 150) versions.shift();
+    ui.diffIndex = null;
+    syncHistoryPanel();
+    return true;
+  }
+
   function applySnapshot(snap) {
     doc = JSON.parse(snap);
+    syncDocFromPrefs(doc);
     chart.resetHidden();
     paint(false);
     refreshJson(true);
@@ -775,22 +915,29 @@
   function undo() {
     if (hIndex <= 0) return;
     hIndex--;
-    ui.diffIndex = null;
     applySnapshot(history[hIndex]);
   }
   function redo() {
     if (hIndex >= history.length - 1) return;
     hIndex++;
-    ui.diffIndex = null;
     applySnapshot(history[hIndex]);
   }
 
   function restoreVersion(idx) {
-    if (idx < 0 || idx >= history.length) return false;
-    if (idx === hIndex) return false;
-    hIndex = idx;
-    ui.diffIndex = null;
-    applySnapshot(history[hIndex]);
+    if (idx < 0 || idx >= versions.length) return false;
+    let restored;
+    try { restored = JSON.parse(versions[idx].snap); } catch (e) { return false; }
+    doc = restored;
+    syncDocFromPrefs(doc);
+    chart.resetHidden();
+    ui.diffIndex = idx;
+    paint(false);
+    refreshJson(true);
+    renderProps();
+    pushHistory();
+    updateUndoRedo();
+    if (doc.mode === 'flow') flow._renderOverlay();
+    syncHistoryPanel();
     toast(T('Восстановлена версия №{n}', { n: idx + 1 }), 'ok');
     return true;
   }
@@ -812,18 +959,28 @@
     panel.innerHTML = '';
     panel.appendChild(el('div', { class: 'hist-head' },
       el('div', { class: 'hist-head-title' }, icoSpan('history', 15), el('span', { text: T('История версий') })),
-      el('div', { class: 'hist-count', text: T('Сохранено версий: {n} · текущая №{i}', { n: history.length, i: hIndex + 1 }) })
+      el('div', { class: 'hist-count', text: T('Сохранено версий: {n}', { n: versions.length }) })
     ));
 
+    const snapNow = JSON.stringify(doc);
+    if (!versions.length) {
+      const cardEmpty = el('div', { class: 'diff-card' },
+        el('div', { class: 'diff-empty', text: T('Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.') })
+      );
+      panel.appendChild(cardEmpty);
+      return;
+    }
+
     let sel = ui.diffIndex;
-    if (sel == null || sel < 0 || sel >= history.length || sel === hIndex) sel = hIndex > 0 ? hIndex - 1 : hIndex;
+    if (sel == null || sel < 0 || sel >= versions.length) sel = versions.length - 1;
     ui.diffIndex = sel;
 
     const list = el('div', { class: 'hist-list' });
-    for (let i = history.length - 1; i >= 0; i--) {
-      const meta = historyMeta[i] || { at: 0, title: T('Версия'), detail: '', mode: 'flow' };
+    for (let i = versions.length - 1; i >= 0; i--) {
+      const meta = versions[i].meta || { at: 0, title: T('Версия'), detail: '', mode: 'flow' };
+      const isCurrent = versions[i].snap === snapNow;
       const item = el('button', {
-        class: 'hist-item' + (i === hIndex ? ' current' : '') + (i === sel ? ' active' : ''),
+        class: 'hist-item' + (isCurrent ? ' current' : '') + (i === sel ? ' active' : ''),
         type: 'button', title: T('Показать различия с версией №{n}', { n: i + 1 }),
       });
       item.appendChild(el('span', { class: 'hist-dot', text: String(i + 1) }));
@@ -831,17 +988,18 @@
         el('span', { class: 'hist-title', text: meta.title || T('Диаграмма') }),
         el('span', { class: 'hist-sub', text: `${T(meta.mode === 'chart' ? 'График' : 'Схема')}${meta.detail ? ' · ' + meta.detail : ''} · ${fmtTime(meta.at)}` })
       ));
-      if (i === hIndex) item.appendChild(el('span', { class: 'hist-badge', text: T('текущая') }));
+      if (isCurrent) item.appendChild(el('span', { class: 'hist-badge', text: T('текущая') }));
       item.addEventListener('click', () => { ui.diffIndex = i; renderHistoryPanel(); });
       list.appendChild(item);
     }
     panel.appendChild(list);
 
-    // Карточка различий: выбранная версия → текущая
+    const selected = versions[sel];
+    const isSame = selected.snap === snapNow;
     const card = el('div', { class: 'diff-card' });
     const head = el('div', { class: 'diff-head' });
-    head.appendChild(el('div', { class: 'diff-title', text: sel === hIndex ? T('Текущая версия') : T('Версия №{a} → текущая №{b}', { a: sel + 1, b: hIndex + 1 }) }));
-    if (sel !== hIndex) {
+    head.appendChild(el('div', { class: 'diff-title', text: isSame ? T('Текущая версия') : T('Версия №{a} → текущая', { a: sel + 1 }) }));
+    if (!isSame) {
       const restore = el('button', { class: 'btn ghost sm', type: 'button' }, icoSpan('undo2', 14), el('span', { text: T('Восстановить №{n}', { n: sel + 1 }) }));
       restore.dataset.action = 'restore';
       restore.addEventListener('click', () => restoreVersion(sel));
@@ -849,34 +1007,24 @@
     }
     card.appendChild(head);
 
-    if (sel === hIndex) {
-      card.appendChild(el('div', { class: 'diff-empty', text: history.length > 1 ? T('Это текущая версия. Выберите другую слева, чтобы увидеть различия.') : T('Пока это единственная версия. Внесите изменения — и они появятся здесь.') }));
-      panel.appendChild(card);
-      return;
-    }
-
     let diff;
     try {
-      diff = DocDiff.diffDocs(JSON.parse(history[sel]), JSON.parse(history[hIndex]));
+      diff = DocDiff.diffDocs(JSON.parse(selected.snap), JSON.parse(snapNow));
     } catch (e) {
       diff = { equal: true, summary: { add: 0, del: 0, chg: 0 }, groups: [] };
     }
-
-    const sum = el('div', { class: 'diff-summary' });
-    if (diff.equal) {
-      sum.appendChild(el('span', { class: 'diff-pill none', text: T('Изменений нет') }));
-    } else {
-      if (diff.summary.add) sum.appendChild(el('span', { class: 'diff-pill add', text: T('+{n} добавлено', { n: diff.summary.add }) }));
-      if (diff.summary.del) sum.appendChild(el('span', { class: 'diff-pill del', text: T('−{n} удалено', { n: diff.summary.del }) }));
-      if (diff.summary.chg) sum.appendChild(el('span', { class: 'diff-pill chg', text: T('~{n} изменено', { n: diff.summary.chg }) }));
-    }
-    card.appendChild(sum);
 
     if (diff.equal) {
       card.appendChild(el('div', { class: 'diff-empty', text: T('Содержимое версий полностью совпадает.') }));
       panel.appendChild(card);
       return;
     }
+
+    const sum = el('div', { class: 'diff-summary' });
+    if (diff.summary.add) sum.appendChild(el('span', { class: 'diff-pill add', text: T('+{n} добавлено', { n: diff.summary.add }) }));
+    if (diff.summary.del) sum.appendChild(el('span', { class: 'diff-pill del', text: T('−{n} удалено', { n: diff.summary.del }) }));
+    if (diff.summary.chg) sum.appendChild(el('span', { class: 'diff-pill chg', text: T('~{n} изменено', { n: diff.summary.chg }) }));
+    card.appendChild(sum);
 
     diff.groups.forEach((g) => {
       const grp = el('div', { class: 'diff-group' });
@@ -930,13 +1078,7 @@
     $('#btnSave').addEventListener('click', saveDoc);
 
     $('#btnTheme').addEventListener('click', () => {
-      doc.settings.theme = doc.settings.theme === 'light' ? 'dark' : 'light';
-      paint(false);
-      pushHistory();
-      refreshJson(false);
-      scheduleCommit.cancel();
-      syncHistoryPanel();
-      if (settingsOpen()) syncSettingsControls();
+      setPref('theme', prefs.theme === 'light' ? 'dark' : 'light');
     });
 
     document.addEventListener('pointerdown', (e) => {
@@ -1002,15 +1144,15 @@
 
   function applyTemplate(raw, name) {
     const r = deepClone(raw);
-    r.settings = Object.assign({}, r.settings);
-    if (!r.settings.theme) r.settings.theme = doc ? doc.settings.theme : 'dark';
-    if (!r.settings.palette) r.settings.palette = doc ? doc.settings.palette : 'aurora';
     const res = Schema.normalizeInput(r, null);
     doc = res.doc;
+    syncDocFromPrefs(doc);
     chart.resetHidden();
+    chart.resetView(false);
     history = [JSON.stringify(doc)];
     historyMeta = [metaOf(doc)];
     hIndex = 0;
+    versions = [];
     ui.diffIndex = null;
     paint(true);
     refreshJson(true);
@@ -1023,16 +1165,39 @@
 
   /* ================= Панели инструментов ================= */
 
+  function updateZoomLabel(k) {
+    const label = $('#zoomLabel');
+    if (!label) return;
+    const val = k !== undefined && k !== null ? k : (doc && doc.mode === 'chart' ? chart.view.k : flow.view.k);
+    label.textContent = Math.round((val || 1) * 100) + '%';
+  }
+
+  function zoomBy(f) {
+    if (!doc) return;
+    if (doc.mode === 'chart') chart.zoomBy(f, true);
+    else flow.zoomBy(f);
+  }
+  function zoomReset() {
+    if (!doc) return;
+    if (doc.mode === 'chart') chart.zoomTo(1, true);
+    else flow.zoomTo(1, true);
+  }
+  function zoomFit() {
+    if (!doc) return;
+    if (doc.mode === 'chart') chart.fit(true);
+    else flow.fit(true);
+  }
+
   function bindToolbar() {
     $('#btnArrange').addEventListener('click', () => flow.autoLayout());
     $('#btnDuplicate').addEventListener('click', () => flow.duplicateSelection());
     $('#btnDelete').addEventListener('click', () => flow.deleteSelection());
     $('#btnReplayFlow').addEventListener('click', () => flow.render({ animate: true }));
     $('#btnReplayChart').addEventListener('click', () => chart.render({ animate: true }));
-    $('#zoomIn').addEventListener('click', () => flow.zoomBy(1.2));
-    $('#zoomOut').addEventListener('click', () => flow.zoomBy(1 / 1.2));
-    $('#zoomLabel').addEventListener('click', () => flow.zoomTo(1, true));
-    $('#zoomFit').addEventListener('click', () => flow.fit(true));
+    $('#zoomIn').addEventListener('click', () => zoomBy(1.2));
+    $('#zoomOut').addEventListener('click', () => zoomBy(1 / 1.2));
+    $('#zoomLabel').addEventListener('click', () => zoomReset());
+    $('#zoomFit').addEventListener('click', () => zoomFit());
     $('#btnEmptyAdd').addEventListener('click', () => flow.addNode('rounded'));
     $('#btnEmptyTpl').addEventListener('click', () => togglePopover('templatesPopover'));
   }
@@ -1224,11 +1389,18 @@
       toast(e.message, 'err');
       return false;
     }
-    const modeChanged = res.doc.mode !== doc.mode;
-    const prevPalette = doc.settings.palette;
+    const fromFile = !!(opts && opts.fromFile);
     doc = res.doc;
+    syncDocFromPrefs(doc);
     chart.resetHidden();
-    ui.diffIndex = null;
+    if (fromFile) {
+      chart.resetView(false);
+      versions = [];
+      ui.diffIndex = null;
+      history = [JSON.stringify(doc)];
+      historyMeta = [metaOf(doc)];
+      hIndex = 0;
+    }
     paint(true);
     pushHistory();
     refreshJson(true);
@@ -1317,79 +1489,6 @@
     });
     return wrap;
   }
-  function paletteSwatches() {
-    const wrap = el('div', { class: 'swatches' });
-    Object.entries(Schema.PALETTES).forEach(([id, p]) => {
-      const b = el('button', { class: 'swatch' + (doc.settings.palette === id ? ' active' : ''), type: 'button', title: T(p.name) });
-      b.style.background = `linear-gradient(135deg, ${p.a}, ${p.b} 55%, ${p.colors[2]})`;
-      b.addEventListener('click', () => {
-        if (doc.settings.palette === id) return;
-        doc.settings.palette = id;
-        // сбрасываем «авто»-цвета, чтобы палитра применилась к ним
-        paint(false);
-        pushHistory();
-        refreshJson(false);
-        renderProps();
-      });
-      wrap.appendChild(b);
-    });
-    return wrap;
-  }
-  function animationSection() {
-    const s = doc.settings;
-    const sec = section(T('Анимация'), 'play');
-    const replay = el('button', { class: 'btn ghost sm', type: 'button' }, icoSpan('play', 14), el('span', { text: T('Проиграть анимацию') }));
-    replay.addEventListener('click', () => {
-      if (doc.mode === 'flow') flow.render({ animate: true });
-      else chart.render({ animate: true });
-    });
-    sec.appendChild(card(
-      switchRow(T('Анимации включены'), s.animate !== false, (on) => {
-        s.animate = on;
-        refreshJson(false);
-        pushHistory();
-      }),
-      rangeField(T('Скорость'), {
-        min: 200, max: 2400, step: 100, value: s.speed || 900,
-        format: (v) => T('{v} с', { v: (v / 1000).toFixed(1).replace('.', I18n.getLang() === 'en' || I18n.getLang() === 'zh' ? '.' : ',') }),
-        onInput: (v) => { s.speed = v; refreshJson(false); scheduleCommit(); },
-        onChange: () => pushHistory(),
-      }),
-      replay
-    ));
-    return sec;
-  }
-  function paletteSection() {
-    const sec = section(T('Палитра'), 'palette');
-    sec.appendChild(card(
-      paletteSwatches(),
-      el('div', { class: 'hint', text: T('Палитра задаёт акцент интерфейса, цвета новых блоков и авто-цвета рядов графиков.') })
-    ));
-    return sec;
-  }
-  function fontSection() {
-    const sec = section(T('Шрифт'), 'text');
-    const sCard = card();
-    const grid = el('div', { class: 'seg seg-wrap' });
-    Object.entries(Schema.FONTS).forEach(([id, f]) => {
-      const b = el('button', { class: 'seg-btn' + (doc.settings.font === id ? ' active' : ''), type: 'button', text: T(f.name), title: T(f.name) });
-      b.style.fontFamily = f.css;
-      b.addEventListener('click', () => {
-        if (doc.settings.font === id) return;
-        doc.settings.font = id;
-        paint(false);
-        pushHistory();
-        refreshJson(false);
-        renderProps();
-      });
-      grid.appendChild(b);
-    });
-    sCard.appendChild(grid);
-    sCard.appendChild(el('div', { class: 'hint', text: T('Шрифт применяется к подписям блоков и связей, осям и легенде графиков.') }));
-    sec.appendChild(sCard);
-    return sec;
-  }
-
   // вспомогательный сегментный переключатель
   function segControl(labelText, options, current, onPick, compact) {
     const seg = el('div', { class: 'seg' + (compact ? ' seg-sm' : '') });
@@ -1458,7 +1557,7 @@
       const pc = panel.querySelector('.pc-sub');
       if (pc) pc.textContent = U.truncate(node.text || T('без текста'), 34);
     });
-    secText.appendChild(card(ta, el('div', { class: 'hint', text: T('Enter в поле на холсте — сохранить, Shift+Enter — новая строка.') })));
+    secText.appendChild(card(ta));
     panel.appendChild(secText);
 
     // Форма
@@ -1570,7 +1669,7 @@
   }
 
   function buildMultiNodeProps(panel, nodes) {
-    panel.appendChild(contextHeader('rect', T('Выбрано блоков: {n}', { n: nodes.length }), T('Перетаскивайте — двигаются вместе')));
+    panel.appendChild(contextHeader('rect', T('Выбрано блоков: {n}', { n: nodes.length })));
     const sec = section(T('Общее'), 'palette');
     const pal = Schema.PALETTES[doc.settings.palette] || Schema.PALETTES.aurora;
     sec.appendChild(card(
@@ -1580,8 +1679,7 @@
         refreshJson(false);
         pushHistory();
         renderProps();
-      })),
-      el('div', { class: 'hint', text: T('Клик по кружку задаст один цвет всем выбранным блокам.') })
+      }))
     ));
     panel.appendChild(sec);
     const secAct = section(T('Действия'), 'sparkle');
@@ -1639,7 +1737,6 @@
     ];
     pCard.appendChild(segControl(T('Выход из блока'), portOpts, edge.fromPort || 'auto', (id) => { edge.fromPort = id; redrawEdge({ rebuild: true }); }, true));
     pCard.appendChild(segControl(T('Вход в блок'), portOpts, edge.toPort || 'auto', (id) => { edge.toPort = id; redrawEdge({ rebuild: true }); }, true));
-    pCard.appendChild(el('div', { class: 'hint', text: T('Авто — сторона выбирается по взаимному положению блоков. Явная точка закрепляет связь на выбранной грани.') }));
     secPort.appendChild(pCard);
     panel.appendChild(secPort);
 
@@ -1672,60 +1769,7 @@
 
   function buildCanvasProps(panel) {
     const flowDoc = doc.flow;
-    panel.appendChild(contextHeader('sliders', T('Холст схемы'), doc.flow.nodes.length ? T('Кликните по блоку или связи, чтобы настроить') : T('Выберите шаблон или добавьте блок')));
-
-    const sec = section(T('Холст'), 'grid');
-    const cCard = card();
-    cCard.appendChild(switchRow(T('Свой фон'), !!flowDoc.background, (on) => {
-      flowDoc.background = on ? (doc.settings.theme === 'light' ? '#eef2fb' : '#0b1020') : '';
-      flow.render();
-      refreshJson(false);
-      pushHistory();
-      renderProps();
-    }));
-    if (flowDoc.background) {
-      cCard.appendChild(colorField(flowDoc.background, (v) => {
-        flowDoc.background = v;
-        flow.render({ animate: false });
-        refreshJson(false);
-        scheduleCommit();
-      }));
-      cCard.appendChild(switchRow(T('Градиент фона'), !!flowDoc.background2, (on) => {
-        const pal = Schema.PALETTES[doc.settings.palette] || Schema.PALETTES.aurora;
-        flowDoc.background2 = on ? U.mixHex(flowDoc.background, pal.b, 0.55) : '';
-        flow.render({ animate: false });
-        refreshJson(false);
-        pushHistory();
-        renderProps();
-      }));
-      if (flowDoc.background2) {
-        cCard.appendChild(el('div', { class: 'field' },
-          el('div', { class: 'field-label' }, el('span', { text: T('Второй цвет фона') })),
-          colorField(flowDoc.background2, (v) => {
-            flowDoc.background2 = v;
-            flow.render({ animate: false });
-            refreshJson(false);
-            scheduleCommit();
-          })
-        ));
-      }
-    }
-    cCard.appendChild(switchRow(T('Сетка из точек'), flowDoc.grid !== false, (on) => {
-      flowDoc.grid = on; flow.render(); refreshJson(false); pushHistory();
-    }));
-    cCard.appendChild(switchRow(T('Привязка к сетке'), flowDoc.snap !== false, (on) => {
-      flowDoc.snap = on; refreshJson(false); pushHistory();
-    }));
-    cCard.appendChild(rangeField(T('Шаг сетки'), {
-      min: 5, max: 40, step: 5, value: flowDoc.snapStep || 10,
-      format: (v) => v + ' px',
-      onInput: (v) => { flowDoc.snapStep = v; flow.render(); refreshJson(false); scheduleCommit(); },
-      onChange: () => pushHistory(),
-    }));
-    sec.appendChild(cCard);
-    panel.appendChild(sec);
-
-    // Настройки новых связей
+    panel.appendChild(contextHeader('sliders', T('Холст схемы')));
     const secLinks = section(T('Новые связи'), 'arrow');
     const lc = card();
     lc.appendChild(segControl(T('Форма линии'), [
@@ -1742,23 +1786,6 @@
     }));
     secLinks.appendChild(lc);
     panel.appendChild(secLinks);
-
-    panel.appendChild(settingsShortcutSection());
-
-    const secHints = section(T('Подсказки'), 'sparkle');
-    const rows = [
-      [T('Двойной клик по холсту'), T('новый блок')],
-      [T('Двойной клик по блоку'), T('править текст')],
-      [T('Потянуть за синюю точку'), T('создать связь')],
-      [T('Shift + протяжка'), T('выделить рамкой')],
-      [T('Пустое место / СКМ'), T('панорама холста')],
-      [T('Колесо мыши'), T('масштаб')],
-      [T('Delete / Ctrl+D'), T('удалить / дублировать')],
-      [T('Ctrl+Z / Ctrl+Y'), T('отменить / повторить')],
-    ];
-    const list = el('div', { class: 'shortcut-list' }, rows.map(([a, b]) => el('div', { class: 'shortcut-row' }, el('span', { text: a }), el('span', { class: 'kbd', text: b }))));
-    secHints.appendChild(card(list));
-    panel.appendChild(secHints);
   }
 
   /* ================= Свойства: режим графика ================= */
@@ -1766,7 +1793,7 @@
   function buildChartProps(panel) {
     const ch = doc.chart;
     const kindName = T((Schema.CHART_KINDS.find((k) => k.id === ch.kind) || { name: 'График' }).name);
-    panel.appendChild(contextHeader('chart', T('График · {kind}', { kind: kindName }), T('{n} категорий · {m} рядов', { n: ch.labels.length, m: ch.series.length })));
+    panel.appendChild(contextHeader('chart', T('График · {kind}', { kind: kindName })));
 
     const chartChanged = (animate, opts) => {
       chart.render({ animate: !!animate });
@@ -1860,48 +1887,33 @@
       applyModeUI();
     });
     dCard.appendChild(addRow);
-    if (ch.kind === 'pie' || ch.kind === 'donut') {
-      dCard.appendChild(el('div', { class: 'hint', text: ch.series.length > 1
-        ? T('Цвета секторов берутся из палитры. Видимый ряд переключается кнопками на самой диаграмме.')
-        : T('Цвета секторов берутся из палитры. Добавьте ещё ряд — на диаграмме появится переключатель рядов.') }));
-    }
     secData.appendChild(dCard);
     panel.appendChild(secData);
 
-    // Оформление
+    // Оформление: сетка, легенда, значения и разница всегда включены;
+    // деления оси рассчитываются автоматически. Настраиваются только скругление,
+    // толщина линий/кольца, плавность и точки.
     const secOpt = section(T('Оформление'), 'sliders');
     const oCard = card();
-    const setOpt = (key, val, animate) => {
-      ch.options[key] = val;
-      chart.render({ animate: !!animate });
-      refreshJson(false);
-      pushHistory();
-    };
     const liveOpt = (key, val) => {
       ch.options[key] = val;
       chart.render({ animate: false });
       refreshJson(false);
       scheduleCommit();
     };
-    if (!['pie', 'donut', 'radar'].includes(ch.kind)) {
-      oCard.appendChild(switchRow(T('Сетка'), ch.options.showGrid !== false, (on) => setOpt('showGrid', on, false)));
-    }
-    oCard.appendChild(switchRow(T('Легенда'), ch.options.showLegend !== false, (on) => setOpt('showLegend', on, false)));
-    oCard.appendChild(switchRow(T(ch.kind === 'pie' || ch.kind === 'donut' ? 'Проценты на секторах' : 'Значения на элементах'), !!ch.options.showValues, (on) => setOpt('showValues', on, false)));
     if (ch.kind === 'line' || ch.kind === 'area') {
-      oCard.appendChild(switchRow(T('Плавные линии'), ch.options.smooth !== false, (on) => setOpt('smooth', on, false)));
-    }
-    if (['bar', 'hbar', 'area'].includes(ch.kind)) {
-      oCard.appendChild(switchRow(T('Накопительные (stacked)'), !!ch.options.stacked, (on) => setOpt('stacked', on, true)));
-    }
-    if (ch.kind === 'bar' || ch.kind === 'hbar') {
-      oCard.appendChild(switchRow(T('Показывать разницу (Δ)'), !!ch.options.showDiff, (on) => setOpt('showDiff', on, true)));
-      if (ch.options.showDiff) {
-        oCard.appendChild(el('div', { class: 'hint', text: T('Между рядами: от меньшего столбца до большего рисуется полупрозрачная полоска разницы (50%). Работает без накопления (stacked).') }));
-      }
-    }
-    if (ch.kind === 'line' || ch.kind === 'area') {
-      oCard.appendChild(switchRow(T('Точки на линиях'), ch.options.showPoints !== false, (on) => setOpt('showPoints', on, false)));
+      oCard.appendChild(switchRow(T('Плавные линии'), ch.options.smooth !== false, (on) => {
+        ch.options.smooth = on;
+        chart.render({ animate: false });
+        refreshJson(false);
+        pushHistory();
+      }));
+      oCard.appendChild(switchRow(T('Точки на линиях'), ch.options.showPoints !== false, (on) => {
+        ch.options.showPoints = on;
+        chart.render({ animate: false });
+        refreshJson(false);
+        pushHistory();
+      }));
       oCard.appendChild(rangeField(T('Толщина линий'), {
         min: 0.5, max: 10, step: 0.5, value: ch.options.lineWidth !== undefined ? ch.options.lineWidth : 3,
         format: (v) => v + ' px',
@@ -1917,14 +1929,6 @@
         onChange: () => pushHistory(),
       }));
     }
-    if (!['pie', 'donut', 'radar'].includes(ch.kind)) {
-      oCard.appendChild(rangeField(T('Деления оси'), {
-        min: 3, max: 10, step: 1, value: ch.options.ticks || 5,
-        format: (v) => String(Math.round(v)),
-        onInput: (v) => liveOpt('ticks', Math.round(v)),
-        onChange: () => pushHistory(),
-      }));
-    }
     if (ch.kind === 'donut') {
       oCard.appendChild(rangeField(T('Толщина кольца'), {
         min: 0.3, max: 0.86, step: 0.01, value: ch.options.donut || 0.62,
@@ -1933,10 +1937,10 @@
         onChange: () => pushHistory(),
       }));
     }
-    secOpt.appendChild(oCard);
-    panel.appendChild(secOpt);
-
-    panel.appendChild(settingsShortcutSection());
+    if (oCard.children.length) {
+      secOpt.appendChild(oCard);
+      panel.appendChild(secOpt);
+    }
   }
 
   /* ================= Сохранение / открытие / экспорт ================= */
@@ -1955,9 +1959,16 @@
     if (btn) btn.disabled = !doc || doc.mode !== 'chart';
   }
 
-  async function saveDoc() {
+  async function saveDoc(opts) {
+    if (!doc) return { ok: false };
+    syncDocFromPrefs(doc);
     const data = JSON.stringify(doc, null, 2);
     const name = sanitizeName(doc.title) + '.json';
+    if (opts && opts.offline) {
+      recordVersion();
+      toast(T('Сохранено: {file}', { file: name }), 'ok');
+      return { ok: true, filePath: name, offline: true };
+    }
     if (window.diaApp) {
       try {
         const res = await window.diaApp.saveFile({
@@ -1965,11 +1976,18 @@
           filters: [{ name: T('Диаграмма JSON'), extensions: ['json'] }],
           data, encoding: 'utf8',
         });
-        if (!res.canceled) toast(T('Сохранено: {file}', { file: shortPath(res.filePath) }), 'ok');
-      } catch (e) { toast(T('Не удалось сохранить: {err}', { err: e.message }), 'err'); }
+        if (!res.canceled) {
+          recordVersion();
+          toast(T('Сохранено: {file}', { file: shortPath(res.filePath) }), 'ok');
+          return { ok: true, filePath: res.filePath };
+        }
+        return { ok: false, canceled: true };
+      } catch (e) { toast(T('Не удалось сохранить: {err}', { err: e.message }), 'err'); return { ok: false, error: e.message }; }
     } else {
       U.downloadBlob(name, new Blob([data], { type: 'application/json' }));
+      recordVersion();
       toast(T('Файл {name} скачан', { name }), 'ok');
+      return { ok: true, filePath: name };
     }
   }
 
@@ -2176,9 +2194,9 @@
     if (mod && key === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (mod && key === 'y') { e.preventDefault(); redo(); return; }
     if (mod && key === 'd') { e.preventDefault(); if (doc.mode === 'flow') flow.duplicateSelection(); return; }
-    if (mod && (key === '=' || key === '+')) { if (doc.mode === 'flow') { e.preventDefault(); flow.zoomBy(1.2); } return; }
-    if (mod && key === '-') { if (doc.mode === 'flow') { e.preventDefault(); flow.zoomBy(1 / 1.2); } return; }
-    if (mod && key === '0') { if (doc.mode === 'flow') { e.preventDefault(); flow.fit(true); } return; }
+    if (mod && (key === '=' || key === '+')) { e.preventDefault(); zoomBy(1.2); return; }
+    if (mod && key === '-') { e.preventDefault(); zoomBy(1 / 1.2); return; }
+    if (mod && key === '0') { e.preventDefault(); zoomFit(); return; }
     if (mod && key === '1') { e.preventDefault(); setMode('flow'); return; }
     if (mod && key === '2') { e.preventDefault(); setMode('chart'); return; }
     if (doc.mode !== 'flow') return;
@@ -2188,7 +2206,7 @@
     if (arrows[e.key] && flow.sel.kind === 'node' && flow.sel.ids.size) {
       e.preventDefault();
       const [dx, dy] = arrows[e.key];
-      const step = e.shiftKey ? 10 : (doc.flow.snap ? doc.flow.snapStep || 10 : 1);
+      const step = 10;
       for (const id of flow.sel.ids) {
         const n = doc.flow.nodes.find((x) => x.id === id);
         if (n) { n.x = Math.round((n.x + dx * step) * 100) / 100; n.y = Math.round((n.y + dy * step) * 100) / 100; }

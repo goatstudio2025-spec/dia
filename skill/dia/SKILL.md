@@ -18,7 +18,7 @@ description: Create, edit, validate and render flowcharts and data charts with t
 
 | Инструмент | Назначение |
 |---|---|
-| `list_templates` | готовые шаблоны: `order`, `team`, `arch`, `empty-flow`, `bar-sales`, `area-traffic`, `donut-share`, `radar-team`, `hbar-budget`, `stacked-channels`, `pie-simple`, `line-simple` |
+| `list_templates` | готовые шаблоны: `order`, `team`, `arch`, `empty-flow`, `bar-sales`, `area-traffic`, `donut-share`, `radar-team`, `hbar-budget`, `channels-sales`, `pie-simple`, `line-simple` |
 | `get_examples` | примеры JSON: полная схема, сокращённый график, формат Chart.js |
 | `list_diagrams` | что уже сохранено в папке диаграмм |
 | `get_diagram({name})` | прочитать сохранённую диаграмму (JSON-документ) |
@@ -70,13 +70,13 @@ return { file: created.structuredContent.path, png: img.structuredContent.path }
 
 ## Оформление
 
-`settings` (в `create_diagram` и `update_diagram`): `theme: "dark" | "light"`, `palette: "aurora" | "ocean" | "sunset" | "emerald" | "candy" | "mono"`, `font: "system" | "arial" | "georgia" | "mono"`, `animate: boolean`, `speed: 100–5000` (мс). Если цвета не указаны у блоков/рядов — берутся из палитры.
+`settings` (в `create_diagram` и `update_diagram`): `theme: "dark" | "light"`, `palette: "aurora" | "ocean" | "sunset" | "emerald" | "candy" | "mono"`, `font: "system" | "arial" | "georgia" | "mono"`, `animate: boolean`, `speed: 100–5000` (мс). В приложении тема, палитра, шрифт и анимации глобальные и не зависят от проекта/шаблона; headless-рендер MCP учитывает `settings` из JSON. Если цвета не указаны у блоков/рядов — берутся из палитры.
 
 Дополнительно:
 
-- **Фон схемы:** `flow.background` и второй цвет градиента `flow.background2` (пустая строка — без градиента).
+- **Холст схемы:** свой фон убран; `flow.background` и `flow.background2` всегда пустые, сетка из точек включена, привязка к сетке включена, `flow.snapStep` всегда 10 — эти поля не меняют вид схемы.
 - **Новые связи в приложении:** `flow.newEdgeStyle: "bezier" | "straight" | "step"`, `flow.newEdgeAnimated: boolean`.
-- **Опции графиков** (`chart.options`): `showGrid`, `showLegend`, `showValues`, `smooth`, `stacked`, `donut` (0.2–0.9), `ticks` (3–10), `barRadius` (0–24), `lineWidth` (0.5–10), `showPoints` (boolean), `showDiff` (boolean — на столбцах `bar`/`hbar` между рядами рисуется полупрозрачная полоска разницы 50% со скруглёнными углами, на ней обычным шрифтом без знаков — число разницы, а число меньшего столбца — внутри него), `seriesIndex` (0-based номер ряда для `pie`/`donut`; алиасы `activeSeries`, `viewSeries` — выбор показываемого ряда; в приложении переключатель на экране диаграммы).
+- **Опции графиков** (`chart.options`): `smooth`, `donut` (0.2–0.9), `barRadius` (0–24), `lineWidth` (0.5–10), `showPoints` (boolean), `seriesIndex` (0-based номер ряда для `pie`/`donut`; алиасы `activeSeries`, `viewSeries`). Сетка, легенда, значения/проценты и разница между рядами всегда включены; `stacked` и `ticks` убраны (деления оси считаются автоматически). Разница на `bar`/`hbar` рисуется цепочкой от ряда к следующему и так до последнего на одной полупрозрачной полоске 50% со скруглёнными углами, числа разницы — обычным текстом без знаков.
 - **Шрифт** задаётся в `settings.font` и попадает в экспорт SVG/PNG.
 
 ## Частичные изменения (`update_diagram`)
@@ -87,8 +87,8 @@ return { file: created.structuredContent.path, png: img.structuredContent.path }
 - заменить данные — `{ chart: { labels: [...], series: [...] } }`;
 - заменить схему — `{ flow: { nodes: [...], edges: [...] } }` или `{ nodes, edges }`;
 - сменить режим — `{ mode: "chart" }` / `{ mode: "flow" }`;
-- настроить график — `{ chart: { options: { ticks: 8, barRadius: 14, lineWidth: 4, showPoints: false } } }`;
-- сменить фон схемы/связи — `{ flow: { background2: "#1e293b", newEdgeStyle: "step" } }`, `{ flow: { edges: [{ id: "e1", fromPort: "b", toPort: "t" }] } }`;
+- настроить график — `{ chart: { options: { barRadius: 14, lineWidth: 4, showPoints: false } } }`;
+- сменить форму/точки привязки связей — `{ flow: { newEdgeStyle: "step" } }`, `{ flow: { edges: [{ id: "e1", fromPort: "b", toPort: "t" }] } }`;
 - заголовок и настройки — параметры `title`, `settings` (`font`, `theme`, `palette`, `animate`, `speed`).
 
 ## Правила

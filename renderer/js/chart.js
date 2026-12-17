@@ -102,18 +102,83 @@
     constructor(opts) {
       this.container = opts.container;
       this.getDoc = opts.getDoc;
+      this.on = opts.on || {};
       this.hidden = new Set();
+      this.view = { k: 1, x: 0, y: 0 };
+      this.pan = null;
       this.container.innerHTML = '';
       this.host = el('div', { class: 'chart-svg-host' });
       this.tipEl = el('div', { class: 'chart-tip' });
       this.container.append(this.host, this.tipEl);
+      this._bindView();
     }
+
+    _bindView() {
+      this.container.addEventListener('wheel', (e) => {
+        const d = this.getDoc && this.getDoc();
+        if (!d || d.mode !== 'chart') return;
+        e.preventDefault();
+        const factor = Math.exp(-e.deltaY * 0.0014);
+        this.zoomBy(factor, true);
+      }, { passive: false });
+      this.container.addEventListener('pointerdown', (e) => {
+        if (e.button !== 1) return;
+        e.preventDefault();
+        this.pan = { sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y };
+        this.container.classList.add('panning');
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!this.pan) return;
+        this.view.x = this.pan.vx + (e.clientX - this.pan.sx);
+        this.view.y = this.pan.vy + (e.clientY - this.pan.sy);
+        this._applyView();
+      });
+      const endPan = () => {
+        if (!this.pan) return;
+        this.pan = null;
+        this.container.classList.remove('panning');
+      };
+      window.addEventListener('pointerup', endPan);
+      window.addEventListener('pointercancel', endPan);
+    }
+
+    _applyView() {
+      const v = this.view;
+      this.host.style.transform = `translate(${round(v.x, 2)}px, ${round(v.y, 2)}px) scale(${round(v.k, 4)})`;
+      if (this.on.zoom) this.on.zoom(v.k);
+    }
+
+    _setView(target, animate) {
+      if (!animate) {
+        this.view = { ...target };
+        this._applyView();
+        return;
+      }
+      const from = { ...this.view };
+      U.tween('chart-view', {
+        duration: 280, easeFn: U.ease.outQuart,
+        onUpdate: (t) => {
+          this.view = { k: from.k + (target.k - from.k) * t, x: from.x + (target.x - from.x) * t, y: from.y + (target.y - from.y) * t };
+          this._applyView();
+        },
+      });
+    }
+
+    resetView(animate) { this._setView({ k: 1, x: 0, y: 0 }, animate); }
+    zoomTo(k, animate) {
+      const nk = clamp(k, 0.4, 3);
+      const ratio = nk / (this.view.k || 1);
+      this._setView({ k: nk, x: this.view.x * ratio, y: this.view.y * ratio }, animate);
+    }
+    zoomBy(f, animate) { this.zoomTo(this.view.k * f, animate); }
+    fit(animate) { this.resetView(animate); }
 
     resetHidden() { this.hidden = new Set(); }
 
     render(opts = {}) {
       this.hideTip();
       this._build({ animate: opts.animate === true, host: this.host, static: false });
+      this._applyView();
     }
 
     buildExportSVG() {
@@ -282,35 +347,30 @@
     _renderBar(ctx, horizontal) {
       const { root, chart, C, visible, labels, animate, duration } = ctx;
       const n = labels.length;
-      const stacked = !!chart.options.stacked && visible.length > 1;
-      const showLegend = chart.options.showLegend !== false;
-      const showGrid = chart.options.showGrid !== false;
-      const showValues = !!chart.options.showValues;
-      const showDiff = !!chart.options.showDiff && !stacked && visible.length >= 2;
+      const showLegend = true;
+      const showGrid = true;
+      const showValues = true;
+      const showDiff = visible.length >= 2;
 
       // пределы
       let maxV = -Infinity, minV = Infinity;
-      const tops = [], bases = [];
+      const tops = [];
       visible.forEach((s) => {
-        let cum = 0; const t = [], b = [];
+        const t = [];
         for (let i = 0; i < n; i++) {
           const v = s.values[i] || 0;
-          if (stacked) {
-            b[i] = cum; cum += v; t[i] = cum;
-          } else {
-            b[i] = 0; t[i] = v;
-          }
-          maxV = Math.max(maxV, t[i], b[i]);
-          minV = Math.min(minV, t[i], b[i]);
+          t.push(v);
+          maxV = Math.max(maxV, v);
+          minV = Math.min(minV, v);
         }
-        tops.push(t); bases.push(b);
+        tops.push(t);
       });
-      const tickCount = clamp(Math.round(chart.options.ticks || 5), 3, 10);
+      // Деления оси всегда рассчитываются автоматически.
       const barR = clamp(chart.options.barRadius !== undefined ? chart.options.barRadius : 7, 0, 24);
-      const scale = niceScale(Math.min(0, minV), Math.max(0, maxV), tickCount);
+      const scale = niceScale(Math.min(0, minV), Math.max(0, maxV), 5);
 
       const legendItems = ctx.seriesAll.map((s) => ({ name: s.name, color: s.color, idx: s.idx, off: this.hidden.has(s.idx) }));
-      const legendH = showLegend && seriesAllCount(chart) ? 48 : 14;
+      const legendH = 48;
       const leftPad = horizontal ? clamp(Math.max(...labels.map((l) => String(l).length)) * 7.4 + 26, 90, 230) : 72;
       const plot = { x: leftPad, y: ctx.top + 6, w: 1000 - leftPad - 38, h: 620 - (ctx.top + 6) - legendH - (horizontal ? 40 : 36) };
 
@@ -362,25 +422,24 @@
       root.appendChild(barsG);
       const items = [];
 
-      // Пары для полосок разницы: каждый следующий ряд сравнивается с первым.
-      // capped — ключи "si:i" столбцов, над которыми рисуется полоска (туда же уезжает их число).
-      const diffPairs = [];
+      // Разница всегда включена и строится цепочкой: от первого ряда к следующему,
+      // затем от следующего к последующему и так до последнего — на одной и той же полоске.
+      const diffSegs = [];
       const capped = new Set();
       if (showDiff) {
-        const baseSeries = visible[0];
-        for (let si = 1; si < visible.length; si++) {
-          const other = visible[si];
-          for (let i = 0; i < n; i++) {
-            const v0 = baseSeries.values[i] || 0;
-            const v1 = other.values[i] || 0;
-            if (v0 === v1) continue;
-            const lowV = Math.min(v0, v1), highV = Math.max(v0, v1);
-            if (lowV < 0 && highV > 0) continue;
-            const lowSi = v0 <= v1 ? 0 : si;
-            const highColor = v0 >= v1 ? baseSeries.color : other.color;
-            capped.add(lowSi + ':' + i);
-            diffPairs.push({ si, i, v0, v1, lowV, highV, lowSi, highColor, diff: Math.abs(highV - lowV), baseSeries, other });
+        for (let i = 0; i < n; i++) {
+          let any = false;
+          for (let k = 1; k < visible.length; k++) {
+            const prev = visible[k - 1], cur = visible[k];
+            const v0 = prev.values[i] || 0;
+            const v1 = cur.values[i] || 0;
+            const diff = Math.abs(v1 - v0);
+            if (diff <= 1e-9) continue;
+            any = true;
+            const highColor = v1 >= v0 ? cur.color : prev.color;
+            diffSegs.push({ i, k, v0, v1, diff, highColor, prev, cur });
           }
+          if (any) capped.add('0:' + i);
         }
       }
 
@@ -389,24 +448,20 @@
         const x0 = xOf(0);
         const groupH = band * 0.68;
         const gap = visible.length > 1 ? Math.min(5, groupH * 0.08) : 0;
-        const barH = stacked ? band * 0.56 : (groupH - gap * (visible.length - 1)) / visible.length;
+        const barH = (groupH - gap * (visible.length - 1)) / visible.length;
         visible.forEach((s, si) => {
           for (let i = 0; i < n; i++) {
-            const baseV = bases[si][i], topV = tops[si][i], v = topV - baseV;
-            if (v === 0 && baseV === 0) continue;
-            const y = stacked
-              ? plot.y + band * i + (band - barH) / 2
-              : plot.y + band * i + (band - groupH) / 2 + si * (barH + gap);
+            const v = tops[si][i];
+            if (v === 0) continue;
+            const y = plot.y + band * i + (band - groupH) / 2 + si * (barH + gap);
             const path = svg('path', { class: 'bar-shape', fill: s.color, d: '' });
             path.style.cursor = 'pointer';
             barsG.appendChild(path);
-            const isPos = v >= 0;
             const draw = (t) => {
-              const cur = stacked ? baseV + v * t : v * t;
-              const xa = stacked ? xOf(baseV) : x0;
+              const cur = v * t;
               const xb = xOf(cur);
-              const x = Math.min(xa, xb), w = Math.abs(xb - xa);
-              path.setAttribute('d', (isPos || stacked && v >= 0) ? barPathRight(x, y, w, barH, barR) : barPathLeft(x, y, w, barH, barR));
+              const x = Math.min(x0, xb), w = Math.abs(xb - x0);
+              path.setAttribute('d', v >= 0 ? barPathRight(x, y, w, barH, barR) : barPathLeft(x, y, w, barH, barR));
             };
             const delay = i * Math.min(44, (duration * 0.36) / Math.max(1, n)) + si * 34;
             items.push({ draw, delay, dur: duration * 0.8, flat: t => t });
@@ -419,9 +474,8 @@
               });
               barsG.appendChild(lbl);
               items[items.length - 1].label = { el: lbl, place: () => {
-                const xv = xOf(topV);
+                const xv = xOf(v);
                 if (isCapped) {
-                  // число столбца, над которым рисуется разница, — внутри самого столбца у его конца
                   const insideLeft = v < 0;
                   lbl.setAttribute('text-anchor', insideLeft ? 'start' : 'end');
                   lbl.setAttribute('x', round(insideLeft ? xv + 8 : xv - 8));
@@ -435,32 +489,26 @@
             this._bindTip(path, () => ({ title: `${s.name} · ${labels[i]}`, value: fmtNum(v, true), color: s.color }));
           }
         });
-        // разница между рядами: полупрозрачная (50%) полоска со скруглёнными углами
-        for (const p of diffPairs) {
-          const { si, i, v0, v1, lowV, highV, lowSi, highColor, diff, baseSeries, other } = p;
-          const y = plot.y + band * i + (band - groupH) / 2 + lowSi * (barH + gap);
-          const path = svg('path', { class: 'bar-diff', d: '', fill: withAlpha(highColor, 0.5), 'data-series': si, 'data-i': i, 'data-delta': round(diff, 2) });
+        // полоски разницы: цепочка соседних видимых рядов на одной полоске
+        for (const p of diffSegs) {
+          const { i, k, v0, v1, diff, highColor, prev, cur } = p;
+          const y = plot.y + band * i + (band - groupH) / 2;
+          const xa = xOf(v0), xb = xOf(v1);
+          const path = svg('path', {
+            class: 'bar-diff', d: '', fill: withAlpha(highColor, 0.5),
+            'data-series': k, 'data-i': i, 'data-delta': round(diff, 2), 'data-from': k - 1, 'data-to': k,
+          });
           path.style.cursor = 'pointer';
           barsG.appendChild(path);
-          let draw;
-          if (lowV >= 0) {
-            const xStart = xOf(lowV);
-            draw = (t) => {
-              const xEnd = xOf(lowV + (highV - lowV) * t);
-              path.setAttribute('d', roundedRectPath(xStart, y, Math.max(0, xEnd - xStart), barH, barR));
-            };
-          } else {
-            const xEndFixed = xOf(highV);
-            draw = (t) => {
-              const xStart = xOf(highV + (lowV - highV) * t);
-              path.setAttribute('d', roundedRectPath(xStart, y, Math.max(0, xEndFixed - xStart), barH, barR));
-            };
-          }
-          const delay = i * Math.min(44, (duration * 0.36) / Math.max(1, n)) + lowSi * 34 + 140;
+          const draw = (t) => {
+            const xc = xa + (xb - xa) * t;
+            path.setAttribute('d', roundedRectPath(Math.min(xa, xc), y, Math.max(0, Math.abs(xc - xa)), barH, barR));
+          };
+          const delay = i * Math.min(44, (duration * 0.36) / Math.max(1, n)) + 140 + (k - 1) * 34;
           items.push({ draw, delay, dur: duration * 0.6 });
           const diffLbl = svg('text', {
-            class: 'bar-diff-label', 'data-series': si, 'data-i': i,
-            x: round((xOf(lowV) + xOf(highV)) / 2), y: round(y + barH / 2 + 0.5), 'text-anchor': 'middle', 'dominant-baseline': 'central',
+            class: 'bar-diff-label', 'data-series': k, 'data-i': i,
+            x: round((xa + xb) / 2), y: round(y + barH / 2 + 0.5), 'text-anchor': 'middle', 'dominant-baseline': 'central',
             'font-size': 10.5, 'font-weight': 400, fill: C.text,
             'pointer-events': 'none', text: fmtNum(diff, true), opacity: animate ? 0 : 1,
           });
@@ -468,7 +516,7 @@
           items[items.length - 1].label = { el: diffLbl, place: () => {} };
           this._bindTip(path, () => ({
             title: T('Разница · {label}', { label: labels[i] }),
-            value: T('{a} {v0} → {b} {v1} (разница {diff})', { a: baseSeries.name, v0: fmtNum(v0, true), b: other.name, v1: fmtNum(v1, true), diff: fmtNum(diff, true) }),
+            value: T('{a} {v0} → {b} {v1} (разница {diff})', { a: prev.name, v0: fmtNum(v0, true), b: cur.name, v1: fmtNum(v1, true), diff: fmtNum(diff, true) }),
             color: highColor,
           }));
         }
@@ -477,23 +525,20 @@
         const y0 = yOf(0);
         const groupW = band * 0.68;
         const gap = visible.length > 1 ? Math.min(6, groupW * 0.07) : 0;
-        const barW = stacked ? band * 0.56 : (groupW - gap * (visible.length - 1)) / visible.length;
+        const barW = (groupW - gap * (visible.length - 1)) / visible.length;
         visible.forEach((s, si) => {
           for (let i = 0; i < n; i++) {
-            const baseV = bases[si][i], topV = tops[si][i], v = topV - baseV;
-            if (v === 0 && baseV === 0) continue;
-            const x = stacked
-              ? plot.x + band * i + (band - barW) / 2
-              : plot.x + band * i + (band - groupW) / 2 + si * (barW + gap);
+            const v = tops[si][i];
+            if (v === 0) continue;
+            const x = plot.x + band * i + (band - groupW) / 2 + si * (barW + gap);
             const path = svg('path', { class: 'bar-shape', fill: s.color, d: '' });
             path.style.cursor = 'pointer';
             barsG.appendChild(path);
             const draw = (t) => {
-              const cur = stacked ? baseV + v * t : v * t;
-              const ya = stacked ? yOf(baseV) : y0;
+              const cur = v * t;
               const yb = yOf(cur);
-              const y = Math.min(ya, yb), h = Math.abs(yb - ya);
-              path.setAttribute('d', cur >= baseV || (baseV === 0 && cur >= 0) ? barPathUp(x, y, barW, h, barR) : barPathDown(x, y, barW, h, barR));
+              const y = Math.min(y0, yb), h = Math.abs(yb - y0);
+              path.setAttribute('d', v >= 0 ? barPathUp(x, y, barW, h, barR) : barPathDown(x, y, barW, h, barR));
             };
             const delay = i * Math.min(44, (duration * 0.36) / Math.max(1, n)) + si * 34;
             items.push({ draw, delay, dur: duration * 0.8 });
@@ -506,9 +551,8 @@
               });
               barsG.appendChild(lbl);
               items[items.length - 1].label = { el: lbl, place: () => {
-                const yt = yOf(topV);
+                const yt = yOf(v);
                 if (isCapped) {
-                  // число столбца под полоской разницы — внутри этого столбца у его верха
                   lbl.setAttribute('y', round(v >= 0 ? yt + 16 : yt - 16));
                 } else {
                   lbl.setAttribute('y', round(v >= 0 ? yt - 8 : yt + 16));
@@ -518,32 +562,26 @@
             this._bindTip(path, () => ({ title: `${s.name} · ${labels[i]}`, value: fmtNum(v, true), color: s.color }));
           }
         });
-        // разница между рядами: полупрозрачная (50%) полоска со скруглёнными углами
-        for (const p of diffPairs) {
-          const { si, i, v0, v1, lowV, highV, lowSi, highColor, diff, baseSeries, other } = p;
-          const x = plot.x + band * i + (band - groupW) / 2 + lowSi * (barW + gap);
-          const path = svg('path', { class: 'bar-diff', d: '', fill: withAlpha(highColor, 0.5), 'data-series': si, 'data-i': i, 'data-delta': round(diff, 2) });
+        // полоски разницы: цепочка соседних видимых рядов на одной полоске
+        for (const p of diffSegs) {
+          const { i, k, v0, v1, diff, highColor, prev, cur } = p;
+          const x = plot.x + band * i + (band - groupW) / 2;
+          const ya = yOf(v0), yb = yOf(v1);
+          const path = svg('path', {
+            class: 'bar-diff', d: '', fill: withAlpha(highColor, 0.5),
+            'data-series': k, 'data-i': i, 'data-delta': round(diff, 2), 'data-from': k - 1, 'data-to': k,
+          });
           path.style.cursor = 'pointer';
           barsG.appendChild(path);
-          let draw;
-          if (lowV >= 0) {
-            const yBottom = yOf(lowV);
-            draw = (t) => {
-              const yTop = yOf(lowV + (highV - lowV) * t);
-              path.setAttribute('d', roundedRectPath(x, yTop, barW, Math.max(0, yBottom - yTop), barR));
-            };
-          } else {
-            const yTop = yOf(highV);
-            draw = (t) => {
-              const yBottom = yOf(highV + (lowV - highV) * t);
-              path.setAttribute('d', roundedRectPath(x, yTop, barW, Math.max(0, yBottom - yTop), barR));
-            };
-          }
-          const delay = i * Math.min(44, (duration * 0.36) / Math.max(1, n)) + lowSi * 34 + 140;
+          const draw = (t) => {
+            const yc = ya + (yb - ya) * t;
+            path.setAttribute('d', roundedRectPath(x, Math.min(ya, yc), barW, Math.max(0, Math.abs(yc - ya)), barR));
+          };
+          const delay = i * Math.min(44, (duration * 0.36) / Math.max(1, n)) + 140 + (k - 1) * 34;
           items.push({ draw, delay, dur: duration * 0.6 });
           const diffLbl = svg('text', {
-            class: 'bar-diff-label', 'data-series': si, 'data-i': i,
-            x: round(x + barW / 2), y: round((yOf(lowV) + yOf(highV)) / 2), 'text-anchor': 'middle', 'dominant-baseline': 'central',
+            class: 'bar-diff-label', 'data-series': k, 'data-i': i,
+            x: round(x + barW / 2), y: round((ya + yb) / 2), 'text-anchor': 'middle', 'dominant-baseline': 'central',
             'font-size': 10.5, 'font-weight': 400, fill: C.text,
             'pointer-events': 'none', text: fmtNum(diff, true), opacity: animate ? 0 : 1,
           });
@@ -551,7 +589,7 @@
           items[items.length - 1].label = { el: diffLbl, place: () => {} };
           this._bindTip(path, () => ({
             title: T('Разница · {label}', { label: labels[i] }),
-            value: T('{a} {v0} → {b} {v1} (разница {diff})', { a: baseSeries.name, v0: fmtNum(v0, true), b: other.name, v1: fmtNum(v1, true), diff: fmtNum(diff, true) }),
+            value: T('{a} {v0} → {b} {v1} (разница {diff})', { a: prev.name, v0: fmtNum(v0, true), b: cur.name, v1: fmtNum(v1, true), diff: fmtNum(diff, true) }),
             color: highColor,
           }));
         }
@@ -580,31 +618,31 @@
     _renderLine(ctx, area) {
       const { root, defs, chart, C, visible, labels, animate, duration } = ctx;
       const n = labels.length;
-      const stacked = !!chart.options.stacked && visible.length > 1 && area;
       const smooth = chart.options.smooth !== false;
-      const showLegend = chart.options.showLegend !== false;
-      const showGrid = chart.options.showGrid !== false;
-      const showValues = !!chart.options.showValues;
+      const showLegend = true;
+      const showGrid = true;
+      const showValues = true;
       const showPoints = chart.options.showPoints !== false;
       const lineW = clamp(chart.options.lineWidth !== undefined ? chart.options.lineWidth : 3, 0.5, 10);
+      const stacked = false;
 
       let maxV = -Infinity, minV = Infinity;
       const tops = [], bases = [];
       visible.forEach((s) => {
-        let cum = 0; const t = [], b = [];
+        const t = [], b = [];
         for (let i = 0; i < n; i++) {
           const v = s.values[i] || 0;
-          if (stacked) { b[i] = cum; cum += v; t[i] = cum; } else { b[i] = 0; t[i] = v; }
-          maxV = Math.max(maxV, t[i], b[i]);
-          minV = Math.min(minV, t[i], b[i]);
+          b[i] = 0; t[i] = v;
+          maxV = Math.max(maxV, v);
+          minV = Math.min(minV, v);
         }
         tops.push(t); bases.push(b);
       });
-      const tickCount = clamp(Math.round(chart.options.ticks || 5), 3, 10);
-      const scale = niceScale(Math.min(0, minV), Math.max(0, maxV), tickCount);
+      // Деления оси всегда рассчитываются автоматически.
+      const scale = niceScale(Math.min(0, minV), Math.max(0, maxV), 5);
 
       const legendItems = ctx.seriesAll.map((s) => ({ name: s.name, color: s.color, idx: s.idx, off: this.hidden.has(s.idx) }));
-      const legendH = showLegend && chart.series.length ? 48 : 14;
+      const legendH = 48;
       const plot = { x: 72, y: ctx.top + 6, w: 1000 - 72 - 38, h: 620 - (ctx.top + 6) - legendH - 36 };
       const band = plot.w / n;
       const xOf = (i) => plot.x + band * (i + 0.5);
@@ -740,8 +778,8 @@
       const vals = s.values.map((v) => Math.max(0, v || 0));
       const total = vals.reduce((a, b) => a + b, 0);
       if (total <= 0) { this._drawEmpty(root, C, ctx.opts); return; }
-      const showLegend = chart.options.showLegend !== false;
-      const showValues = !!chart.options.showValues;
+      const showLegend = true;
+      const showValues = true;
 
       const areaTop = ctx.top + 8;
       const areaBottom = 602;
@@ -855,8 +893,8 @@
         this._drawEmpty(root, C, ctx.opts, T('Нужно минимум 3 категории'), T('Добавьте подписи в поле «Категории» — радар строится по трём и более осям'));
         return;
       }
-      const showLegend = chart.options.showLegend !== false;
-      const showValues = !!chart.options.showValues;
+      const showLegend = true;
+      const showValues = true;
       let maxV = 0;
       visible.forEach((s) => s.values.forEach((v) => { if (isFinite(v)) maxV = Math.max(maxV, v); }));
       if (maxV <= 0) maxV = 1;

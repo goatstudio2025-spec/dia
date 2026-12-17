@@ -24,6 +24,7 @@ app.whenReady().then(async () => {
     webPreferences: {
       preload: path.join(root, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, backgroundThrottling: false,
+      partition: 'dia-test-' + Date.now(),
     },
   });
   const errors = [];
@@ -78,7 +79,7 @@ app.whenReady().then(async () => {
     check('приложение загрузилось, документ создан', boot.hasDiag && boot.mode === 'flow' && boot.nodes === 7 && boot.edges === 7);
     check('SVG: 7 блоков и 7 связей отрисованы', boot.svgNodes === 7 && boot.svgEdges === 7 && boot.edgeLines === 7);
     check('видны подписи связей, маркеры-стрелки, градиенты, бегущие точки', boot.edgeLabels === 3 && boot.markers >= 4 && boot.grads >= 3 && boot.runners === 7, { labels: boot.edgeLabels, markers: boot.markers, grads: boot.grads, runners: boot.runners });
-    check('панель свойств и JSON синхронизированы', boot.propsSections >= 3 && boot.jsonValid && /Блоков: 7/.test(boot.stat));
+    check('панель свойств и JSON синхронизированы', boot.propsSections >= 1 && boot.jsonValid && /Блоков: 7/.test(boot.stat));
     check('заголовок и масштаб отображаются', boot.titleInput === 'Обработка заказа' && /%$/.test(boot.zoom));
     check('нет переполнения окна', !boot.overflowX && !boot.overflowY);
     check('все блоки видны в пределах холста', boot.visibleNodes.every(([l, t, w, h]) => l >= 0 && t >= 0 && w > 20 && h > 10), boot.visibleNodes);
@@ -557,9 +558,22 @@ app.whenReady().then(async () => {
 
     const styleTests = await js(async () => {
       const D = window.__diag;
-      D.applyParsed({ mode: 'flow', title: 'Стили', nodes: [{ id: 'a', text: 'Старт', x: 100, y: 100, shape: 'rounded' }, { id: 'b', text: 'Финиш', x: 380, y: 100 }], edges: [{ from: 'a', to: 'b', label: 'да' }] }, {});
+      // Проект с чужим оформлением: тема/палитра/шрифт не должны меняться.
+      D.applyParsed({ mode: 'flow', title: 'Стили', settings: { theme: 'light', palette: 'candy', font: 'mono' }, nodes: [{ id: 'a', text: 'Старт', x: 100, y: 100, shape: 'rounded' }, { id: 'b', text: 'Финиш', x: 380, y: 100 }], edges: [{ from: 'a', to: 'b', label: 'да' }] }, {});
       await new Promise((r) => setTimeout(r, 750));
       D.flow.clearSelection();
+      D.setTab('props');
+      await new Promise((r) => setTimeout(r, 160));
+      const propsText = document.getElementById('panelProps').innerText;
+      const hintCount = document.querySelectorAll('#panelProps .hint').length;
+      const removedUI = ['Свой фон', 'Градиент фона', 'Сетка из точек', 'Привязка к сетке', 'Шаг сетки', 'Подсказки', 'Открыть настройки', 'Оформление и звуки'].filter((t) => propsText.includes(t));
+      const segs = Array.from(document.querySelectorAll('#panelProps .seg'));
+      const shapeSeg = segs.find((s) => /Кривая/.test(s.textContent) && /Угол/.test(s.textContent));
+      const straightBtn = shapeSeg ? Array.from(shapeSeg.querySelectorAll('.seg-btn')).find((b) => b.textContent === 'Угол') : null;
+      if (straightBtn) straightBtn.click();
+      await new Promise((r) => setTimeout(r, 200));
+      const newEdgeStyle = D.getDoc().flow.newEdgeStyle;
+
       D.openSettings();
       await new Promise((r) => setTimeout(r, 280));
       const fontBtns = Array.from(document.querySelectorAll('#settingsBody .font-opt'));
@@ -573,29 +587,24 @@ app.whenReady().then(async () => {
       const fontInSettings = !!document.querySelector('#settingsBody .font-opt.active');
       D.closeSettings();
       await new Promise((r) => setTimeout(r, 180));
-      const findSwitch = (label) => Array.from(document.querySelectorAll('#panelProps .switch-row')).find((r) => r.textContent.includes(label));
-      const bgSw = findSwitch('Свой фон');
-      if (bgSw) bgSw.querySelector('.switch').click();
-      await new Promise((r) => setTimeout(r, 220));
-      const gradSw = findSwitch('Градиент фона');
-      if (gradSw) gradSw.querySelector('.switch').click();
-      await new Promise((r) => setTimeout(r, 220));
-      const doc2 = D.getDoc();
-      const gradStop = document.querySelector('#flowStage defs #bgGrad stop:nth-child(2)');
+      const flow = doc1.flow;
       const bgRect = document.querySelector('#flowStage .flow-bg-rect');
       const bgFill = bgRect ? bgRect.getAttribute('fill') : '';
+      const grid = document.querySelector('#flowStage .flow-grid');
+      const gridFill = grid ? grid.getAttribute('fill') : '';
+      const hasPattern = !!document.querySelector('#flowStage defs #gridPat');
       const built = D.flow.buildExportSVG();
-      // новые связи: форма и бегущие точки по умолчанию из настроек
-      const segs = Array.from(document.querySelectorAll('#panelProps .seg'));
-      const shapeSeg = segs.find((s) => /Кривая/.test(s.textContent) && /Угол/.test(s.textContent));
-      const straightBtn = shapeSeg ? Array.from(shapeSeg.querySelectorAll('.seg-btn')).find((b) => b.textContent === 'Угол') : null;
-      if (straightBtn) straightBtn.click();
-      await new Promise((r) => setTimeout(r, 200));
-      const newEdgeStyle = D.getDoc().flow.newEdgeStyle;
-      return { fontLabels, fontInSettings, font: doc1.settings.font, fontFamily, background: doc2.flow.background, background2: doc2.flow.background2, bgFill, gradColor: gradStop ? gradStop.getAttribute('stop-color') : '', hasGradExport: built.svg.includes('url(#bgGrad)'), newEdgeStyle, segCount: segs.length };
+      return {
+        fontLabels, fontInSettings, font: doc1.settings.font, fontFamily,
+        background: flow.background, background2: flow.background2, grid: flow.grid, snap: flow.snap, snapStep: flow.snapStep,
+        bgFill, gridFill, hasPattern, hasGradExport: built.svg.includes('url(#bgGrad)'), exportBg: built.background,
+        newEdgeStyle, segCount: segs.length, hintCount, removedUI,
+        theme: doc1.settings.theme, palette: doc1.settings.palette,
+      };
     });
     check('шрифт диаграммы выбирается в настройках и применяется к подписям', styleTests.font === 'georgia' && /Georgia/.test(styleTests.fontFamily) && styleTests.fontLabels.length === 4 && styleTests.fontInSettings, styleTests);
-    check('градиент фона холста создан и применён (включая экспорт)', !!styleTests.background && !!styleTests.background2 && styleTests.background2 !== styleTests.background && !!styleTests.gradColor && styleTests.bgFill === 'url(#bgGrad)' && styleTests.hasGradExport, styleTests);
+    check('оформление проекта не перезаписывает глобальные тему, палитру и шрифт', styleTests.theme === 'dark' && styleTests.palette === 'aurora', styleTests);
+    check('схема: свой фон, сетка, привязка и шаг 10 зафиксированы; лишних подсказок и настроек в свойствах нет', styleTests.background === '' && styleTests.background2 === '' && styleTests.grid === true && styleTests.snap === true && styleTests.snapStep === 10 && styleTests.bgFill === 'none' && styleTests.gridFill === 'url(#gridPat)' && styleTests.hasPattern && !styleTests.hasGradExport && styleTests.exportBg === '#0b1020' && styleTests.removedUI.length === 0 && styleTests.hintCount === 0, styleTests);
     check('настройки формы новых связей работают', styleTests.newEdgeStyle === 'step', styleTests);
 
     const portTests = await js(async () => {
@@ -617,26 +626,41 @@ app.whenReady().then(async () => {
 
     const chartOptTests = await js(async () => {
       const D = window.__diag;
-      D.applyParsed({ type: 'bar', title: 'Опции', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'Ряд', values: [5, 9, 7, 12] }], options: { ticks: 8, barRadius: 0 } }, {});
+      D.applyParsed({ type: 'bar', title: 'Опции', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'Ряд', values: [5, 9, 7, 12] }], options: { ticks: 8, barRadius: 0, showGrid: false, showLegend: false, showValues: false, stacked: true } }, {});
       await new Promise((r) => setTimeout(r, 1200));
       const docA = D.getDoc();
       const ticks8 = document.querySelectorAll('#chartStage .chart-grid text').length;
+      const gridLines = document.querySelectorAll('#chartStage .chart-grid line').length;
+      const legendItems = document.querySelectorAll('#chartStage .chart-legend .legend-item').length;
+      const barValues = document.querySelectorAll('#chartStage .bar-value').length;
       const barD0 = document.querySelector('#chartStage .bar-shape') ? document.querySelector('#chartStage .bar-shape').getAttribute('d') : '';
-      D.applyParsed({ type: 'bar', title: 'Опции', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'Ряд', values: [5, 9, 7, 12] }], options: { ticks: 8, barRadius: 16 } }, {});
+      D.applyParsed({ type: 'bar', title: 'Опции', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'Ряд', values: [5, 9, 7, 12] }], options: { ticks: 3, barRadius: 16 } }, {});
       await new Promise((r) => setTimeout(r, 1200));
+      const docB = D.getDoc();
+      const ticks3 = document.querySelectorAll('#chartStage .chart-grid text').length;
       const barD16 = document.querySelector('#chartStage .bar-shape') ? document.querySelector('#chartStage .bar-shape').getAttribute('d') : '';
-      D.applyParsed({ type: 'line', labels: ['A', 'B', 'C'], series: [{ name: 'Л', values: [2, 5, 3] }], options: { lineWidth: 6, showPoints: true } }, {});
+      D.applyParsed({ type: 'line', labels: ['A', 'B', 'C'], series: [{ name: 'Л', values: [2, 5, 3] }], options: { lineWidth: 6, showPoints: true, showValues: false, showLegend: false, showGrid: false } }, {});
       await new Promise((r) => setTimeout(r, 1600));
       const lineEl = document.querySelector('#chartStage .line-path');
       const lineW = lineEl ? lineEl.getAttribute('stroke-width') : '';
       const dots = document.querySelectorAll('#chartStage .line-points circle').length;
+      const lineValues = document.querySelectorAll('#chartStage .line-points text').length;
+      const lineLegend = document.querySelectorAll('#chartStage .chart-legend .legend-item').length;
+      const lineGrid = document.querySelectorAll('#chartStage .chart-grid line').length;
       const dash = lineEl ? (lineEl.getAttribute('stroke-dasharray') || '') : 'missing';
       D.applyParsed({ type: 'line', labels: ['A', 'B', 'C'], series: [{ name: 'Л', values: [2, 5, 3] }], options: { lineWidth: 6, showPoints: false } }, {});
       await new Promise((r) => setTimeout(r, 1600));
       const dotsOff = document.querySelectorAll('#chartStage .line-points circle').length;
-      return { ticks: docA.chart.options.ticks, barRadius: docA.chart.options.barRadius, ticks8, roundingChanges: barD0 !== barD16, lineW, dots, dotsOff, dash };
+      const optsA = docA.chart.options;
+      return {
+        hasTicks: Object.prototype.hasOwnProperty.call(optsA, 'ticks'), hasStacked: Object.prototype.hasOwnProperty.call(optsA, 'stacked'),
+        optsA, barRadius: optsA.barRadius, barRadiusB: docB.chart.options.barRadius,
+        ticks8, ticks3, autoTicks: ticks8 === ticks3, gridLines, legendItems, barValues,
+        roundingChanges: barD0 !== barD16, lineW, dots, dotsOff, dash, lineValues, lineLegend, lineGrid,
+      };
     });
-    check('график: деления оси и скругление столбцов из настроек', chartOptTests.ticks === 8 && chartOptTests.ticks8 > 6 && chartOptTests.roundingChanges, chartOptTests);
+    check('график: деления оси считаются автоматически, скругление столбцов задаётся из свойств', !chartOptTests.hasTicks && chartOptTests.autoTicks && chartOptTests.ticks8 >= 4 && chartOptTests.ticks8 <= 8 && chartOptTests.barRadius === 0 && chartOptTests.barRadiusB === 16 && chartOptTests.roundingChanges, chartOptTests);
+    check('график: сетка, легенда и значения всегда включены и не отключаются опциями', chartOptTests.optsA.showGrid === true && chartOptTests.optsA.showLegend === true && chartOptTests.optsA.showValues === true && chartOptTests.optsA.showDiff === true && !chartOptTests.hasStacked && chartOptTests.gridLines > 0 && chartOptTests.legendItems === 1 && chartOptTests.barValues === 4 && chartOptTests.lineValues === 3 && chartOptTests.lineLegend === 1 && chartOptTests.lineGrid > 0, chartOptTests);
     check('график: толщина линий, точки и очистка анимационного штриха', chartOptTests.lineW === '6' && chartOptTests.dots === 3 && chartOptTests.dotsOff === 0 && chartOptTests.dash === '', chartOptTests);
 
     const diffBarTests = await js(async () => {
@@ -682,17 +706,16 @@ app.whenReady().then(async () => {
       const vl50Y = vl50 ? parseFloat(vl50.getAttribute('y')) : -1;
       const vl50Above = tall0 ? vl50Y < tall0.y - 1 : false;
       const vl40Fill = vl40 ? vl40.getAttribute('fill') : '';
-      // переключатель в панели свойств
+      // переключателя разницы и накопления в свойствах больше нет — разница видна всегда
       D.setTab('props');
       await new Promise((r) => setTimeout(r, 200));
+      const propsPanelText = document.getElementById('panelProps').innerText;
       const switchRows = Array.from(document.querySelectorAll('#panelProps .switch-row'));
       const diffRow = switchRows.find((r) => r.textContent.includes('Показывать разницу'));
       const hasSwitch = !!diffRow;
-      if (diffRow) diffRow.querySelector('.switch').click();
-      await new Promise((r) => setTimeout(r, 300));
+      const hasStackedUi = /Накопительные/.test(propsPanelText);
+      const hasDiffHint = document.querySelectorAll('#panelProps .hint').length > 0;
       const afterToggle = D.getDoc().chart.options.showDiff;
-      if (diffRow) diffRow.querySelector('.switch').click();
-      await new Promise((r) => setTimeout(r, 1400));
       const afterToggleBack = D.getDoc().chart.options.showDiff;
       const countBack = document.querySelectorAll('#chartStage .bar-diff').length;
       const built = D.chart.buildExportSVG();
@@ -715,7 +738,7 @@ app.whenReady().then(async () => {
         fill0, ratio0, alignTop, widthEq,
         d2Delta: d2 ? d2.getAttribute('data-delta') : '', d2Visible,
         d0Qs, dl0Text, dl0Weight, dl0Stroke, diffTags, dl0CenterDiff, vl40Text, vl40Inside, vl50Text, vl50Above, vl40Fill,
-        hasSwitch, afterToggle, afterToggleBack, countBack,
+        hasSwitch, hasStackedUi, hasDiffHint, afterToggle, afterToggleBack, countBack,
         exportDiff: built.svg.includes('bar-diff') && /rgba\([^)]+,0\.5\)/.test(built.svg) && !built.svg.includes('bar-diff-pill'),
         hCount: hDiffs.length, hDiff, hEnd, hFill: hd0 ? hd0.getAttribute('fill') : '',
         hdQs, hdText, hValueInside,
@@ -723,7 +746,75 @@ app.whenReady().then(async () => {
     });
     check('разница рядов: полоска 0,2 (50%) с круглыми углами, число разницы — обычный текст без знаков и плашек', diffBarTests.opt === true && diffBarTests.count === 2 && Math.abs(diffBarTests.ratio0 - 0.2 / 4.8) < 0.012 && diffBarTests.alignTop >= 0 && diffBarTests.alignTop < 0.6 && diffBarTests.widthEq >= 0 && diffBarTests.widthEq < 0.6 && /^rgba\(\d+,\d+,\d+,0\.5\)$/.test(diffBarTests.fill0) && diffBarTests.d0Qs === 4 && diffBarTests.dl0Text === '0,2' && diffBarTests.dl0Weight === '400' && diffBarTests.dl0Stroke === null && diffBarTests.diffTags === 0 && diffBarTests.dl0CenterDiff < 0.8 && diffBarTests.d2Delta === '1' && diffBarTests.d2Visible, diffBarTests);
     check('разница рядов: число 4,8 — внутри своего столбца, 5 — над своим', diffBarTests.vl40Text === '4,8' && diffBarTests.vl40Inside && diffBarTests.vl50Text === '5' && diffBarTests.vl50Above && !!diffBarTests.vl40Fill, diffBarTests);
-    check('разница рядов: переключатель и экспорт SVG, горизонтальные столбцы', diffBarTests.hasSwitch && diffBarTests.afterToggle === false && diffBarTests.afterToggleBack === true && diffBarTests.countBack === 2 && diffBarTests.exportDiff && diffBarTests.hCount === 1 && Math.abs(diffBarTests.hDiff - 0.2 / 4.8) < 0.012 && diffBarTests.hEnd >= 0 && diffBarTests.hEnd < 0.6 && /0\.5\)$/.test(diffBarTests.hFill) && diffBarTests.hdQs === 4 && diffBarTests.hdText === '0,2' && diffBarTests.hValueInside, diffBarTests);
+    check('разница рядов: всегда включена, без переключателя/накопления, экспорт SVG и горизонтальные столбцы', !diffBarTests.hasSwitch && !diffBarTests.hasStackedUi && !diffBarTests.hasDiffHint && diffBarTests.afterToggle === true && diffBarTests.afterToggleBack === true && diffBarTests.countBack === 2 && diffBarTests.exportDiff && diffBarTests.hCount === 1 && Math.abs(diffBarTests.hDiff - 0.2 / 4.8) < 0.012 && diffBarTests.hEnd >= 0 && diffBarTests.hEnd < 0.6 && /0\.5\)$/.test(diffBarTests.hFill) && diffBarTests.hdQs === 4 && diffBarTests.hdText === '0,2' && diffBarTests.hValueInside, diffBarTests);
+
+    const chainDiffTests = await js(async () => {
+      const D = window.__diag;
+      D.applyParsed({
+        type: 'bar', title: 'Цепочка', labels: ['A', 'B'],
+        series: [
+          { name: 'Первый', values: [10, 20] },
+          { name: 'Второй', values: [15, 12] },
+          { name: 'Третий', values: [25, 20] },
+        ],
+        options: { showGrid: false, showLegend: false, showValues: false, showDiff: false, stacked: true, ticks: 3 },
+      }, {});
+      await new Promise((r) => setTimeout(r, 1600));
+      const stage = document.getElementById('chartStage');
+      const gridLines = stage.querySelectorAll('.chart-grid line').length;
+      const gridTexts = stage.querySelectorAll('.chart-grid text').length;
+      const legendItems = stage.querySelectorAll('.chart-legend .legend-item').length;
+      const values = stage.querySelectorAll('.bar-value').length;
+      const diffs = Array.from(stage.querySelectorAll('.bar-diff')).map((e) => {
+        const bb = e.getBBox();
+        return { i: e.getAttribute('data-i'), from: e.getAttribute('data-from'), to: e.getAttribute('data-to'), delta: e.getAttribute('data-delta'), x: bb.x, y: bb.y, w: bb.width, h: bb.height, q: (e.getAttribute('d').match(/Q/g) || []).length, fill: e.getAttribute('fill') };
+      });
+      const labels = Array.from(stage.querySelectorAll('.bar-diff-label')).map((e) => ({ i: e.getAttribute('data-i'), t: e.textContent, weight: e.getAttribute('font-weight'), stroke: e.getAttribute('stroke') }));
+      const opts = D.getDoc().chart.options;
+      D.setTab('props');
+      await new Promise((r) => setTimeout(r, 200));
+      const props = document.getElementById('panelProps');
+      const pt = props.innerText;
+      const forbidden = ['Сетка', 'Легенда', 'Значения на элементах', 'Проценты на секторах', 'Накопительные', 'Показывать разницу', 'Деления оси', 'Подсказки', 'Открыть настройки'];
+      const forbiddenFound = forbidden.filter((t) => pt.includes(t));
+      const hasRadius = Array.from(props.querySelectorAll('.field-label')).some((e) => /Скругление столбцов/.test(e.textContent));
+      const hintCount = props.querySelectorAll('.hint').length;
+      const aSegs = diffs.filter((d) => d.i === '0');
+      const sameStripe = aSegs.length === 2 && Math.abs(aSegs[0].x - aSegs[1].x) < 0.01 && Math.abs(aSegs[0].w - aSegs[1].w) < 0.01;
+      const transformHoverRules = [];
+      for (const sheet of Array.from(document.styleSheets)) {
+        try {
+          for (const rule of Array.from(sheet.cssRules || [])) {
+            if (rule.selectorText && rule.selectorText.includes('.legend-item:hover') && rule.style && rule.style.transform && rule.style.transform !== 'none') transformHoverRules.push(rule.style.transform);
+          }
+        } catch (e) { /* ignore */ }
+      }
+      return { gridLines, gridTexts, legendItems, values, diffs, labels, opts, forbiddenFound, hasRadius, hintCount, sameStripe, transformHoverRules };
+    });
+    check('разница цепочкой: от ряда к следующему и так до последнего, на одной полоске', chainDiffTests.diffs.length === 4 && chainDiffTests.labels.length === 4 && chainDiffTests.labels.map((l) => l.t).join('|') === '5|10|8|8' && chainDiffTests.diffs.some((d) => d.i === '0' && d.from === '0' && d.to === '1' && d.delta === '5') && chainDiffTests.diffs.some((d) => d.i === '0' && d.from === '1' && d.to === '2' && d.delta === '10') && chainDiffTests.sameStripe && chainDiffTests.labels.every((l) => l.weight === '400' && l.stroke === null) && chainDiffTests.diffs.every((d) => d.q === 4), chainDiffTests);
+    check('график: сетка, легенда и значения всегда видны, в свойствах нет тумблеров и подсказок', chainDiffTests.gridLines > 0 && chainDiffTests.gridTexts >= 4 && chainDiffTests.legendItems === 3 && chainDiffTests.values === 6 && chainDiffTests.opts.showGrid === true && chainDiffTests.opts.showLegend === true && chainDiffTests.opts.showValues === true && chainDiffTests.opts.showDiff === true && !Object.prototype.hasOwnProperty.call(chainDiffTests.opts, 'stacked') && chainDiffTests.forbiddenFound.length === 0 && chainDiffTests.hasRadius && chainDiffTests.hintCount === 0, chainDiffTests);
+
+    const legendHoverBefore = await js(() => {
+      const item = document.querySelector('#chartStage .chart-legend .legend-item');
+      const text = item ? item.querySelector('text') : null;
+      if (!item || !text) return null;
+      const r = item.getBoundingClientRect();
+      const tr = text.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), pos: [tr.left, tr.top], transform: item.getAttribute('transform') };
+    });
+    if (legendHoverBefore) {
+      win.webContents.sendInputEvent({ type: 'mouseMove', x: legendHoverBefore.x, y: legendHoverBefore.y });
+      await sleep(260);
+    }
+    const legendHoverAfter = await js(() => {
+      const item = document.querySelector('#chartStage .chart-legend .legend-item');
+      const text = item ? item.querySelector('text') : null;
+      if (!item || !text) return null;
+      const tr = text.getBoundingClientRect();
+      return { pos: [tr.left, tr.top], transform: item.getAttribute('transform'), opacity: getComputedStyle(item).opacity };
+    });
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
+    check('легенда: при наведении подпись не улетает (нет transform в hover)', !!legendHoverBefore && !!legendHoverAfter && Math.abs(legendHoverAfter.pos[0] - legendHoverBefore.pos[0]) < 1.5 && Math.abs(legendHoverAfter.pos[1] - legendHoverBefore.pos[1]) < 1.5 && legendHoverAfter.transform === legendHoverBefore.transform && chainDiffTests.transformHoverRules.length === 0, { legendHoverBefore, legendHoverAfter, badRules: chainDiffTests.transformHoverRules });
 
     const pieSeriesTests = await js(async () => {
       const D = window.__diag;
@@ -889,8 +980,13 @@ app.whenReady().then(async () => {
       const D = window.__diag;
       D.applyParsed({ mode: 'flow', title: 'Версия A', nodes: [{ id: 'n1', text: 'Первый', x: 100, y: 100 }, { id: 'n2', text: 'Второй', x: 360, y: 100 }], edges: [{ from: 'n1', to: 'n2', label: 'шаг' }] }, {});
       await new Promise((r) => setTimeout(r, 450));
+      const versionsBeforeSave = D.versionCount();
+      const saved = await D.saveDoc({ offline: true });
+      await new Promise((r) => setTimeout(r, 200));
+      const versionsAfterSave = D.versionCount();
       D.applyParsed({ mode: 'flow', title: 'Версия A', nodes: [{ id: 'n1', text: 'Первый (изм.)', x: 100, y: 100, fill: '#f97316' }, { id: 'n2', text: 'Второй', x: 360, y: 100 }, { id: 'n3', text: 'Третий', x: 620, y: 100 }], edges: [{ from: 'n1', to: 'n2', label: 'шаг' }, { from: 'n2', to: 'n3', label: 'ещё' }] }, {});
       await new Promise((r) => setTimeout(r, 550));
+      const versionsAfterEdit = D.versionCount();
       D.setTab('history');
       await new Promise((r) => setTimeout(r, 300));
       const panel = document.getElementById('panelHistory');
@@ -909,15 +1005,18 @@ app.whenReady().then(async () => {
       const beforeRestore = { nodes: D.getDoc().flow.nodes.length, text: D.getDoc().flow.nodes[0].text };
       if (restoreBtn) restoreBtn.click();
       await new Promise((r) => setTimeout(r, 350));
-      const afterRestore = { nodes: D.getDoc().flow.nodes.length, idx: D.state().hIndex, len: D.state().historyLen, text: D.getDoc().flow.nodes[0].text };
-      D.redo();
+      const afterRestore = { nodes: D.getDoc().flow.nodes.length, versionsLen: D.versionCount(), text: D.getDoc().flow.nodes[0].text, emptyDiff: document.querySelectorAll('#panelHistory .diff-empty').length > 0 };
+      D.undo();
       await new Promise((r) => setTimeout(r, 250));
-      const afterRedo = { nodes: D.getDoc().flow.nodes.length, idx: D.state().hIndex };
+      const afterUndo = { nodes: D.getDoc().flow.nodes.length, text: D.getDoc().flow.nodes[0].text };
       // diff для графика: категории, значения ряда, новый ряд
       D.applyParsed({ type: 'bar', title: 'График', labels: ['Янв', 'Фев'], series: [{ name: 'Продажи', values: [10, 20] }] }, {});
       await new Promise((r) => setTimeout(r, 450));
+      await D.saveDoc({ offline: true });
+      const versionsAfterChartSave = D.versionCount();
       D.applyParsed({ type: 'bar', title: 'График', labels: ['Янв', 'Мар'], series: [{ name: 'Продажи', values: [10, 25] }, { name: 'Новый', values: [1, 2] }] }, {});
       await new Promise((r) => setTimeout(r, 450));
+      const versionsAfterChartEdit = D.versionCount();
       D.setTab('history');
       await new Promise((r) => setTimeout(r, 300));
       const rows2 = Array.from(document.querySelectorAll('#panelHistory .diff-item')).map((e) => ({ cls: e.className, label: e.querySelector('.diff-label').textContent, detail: e.querySelector('.diff-detail') ? e.querySelector('.diff-detail').textContent : '' }));
@@ -927,12 +1026,12 @@ app.whenReady().then(async () => {
         seriesAdded: rows2.some((r) => r.cls.includes('add') && r.label.includes('Новый')),
         count: rows2.length,
       };
-      return { histItems, active, title, pills, rows, addedNode, addedEdge, changedNode, tabActive, hasRestore: !!restoreBtn, beforeRestore, afterRestore, afterRedo, chartDiff };
+      return { versionsBeforeSave, versionsAfterSave, savedOk: !!(saved && saved.ok), versionsAfterEdit, histItems, active, title, pills, rows, addedNode, addedEdge, changedNode, tabActive, hasRestore: !!restoreBtn, beforeRestore, afterRestore, afterUndo, versionsAfterChartSave, versionsAfterChartEdit, chartDiff };
     });
-    check('вкладка «История»: список версий и карточка различий', histTests.tabActive && histTests.histItems >= 2 && histTests.active !== '' && /→ текущая/.test(histTests.title), histTests);
+    check('вкладка «История»: версия создаётся только при сохранении, карточка различий показывает изменения', histTests.versionsBeforeSave === 0 && histTests.savedOk && histTests.versionsAfterSave === 1 && histTests.versionsAfterEdit === 1 && histTests.tabActive && histTests.histItems === 1 && histTests.active === '1' && /→ текущая/.test(histTests.title), histTests);
     check('diff схемы: добавленные блок и связь, изменённый блок', histTests.addedNode && histTests.addedEdge && histTests.changedNode && histTests.pills.length >= 2, histTests);
-    check('восстановление версии и возврат вперёд (redo)', histTests.hasRestore && histTests.beforeRestore.nodes === 3 && histTests.afterRestore.nodes === 2 && histTests.afterRestore.text === 'Первый' && histTests.afterRestore.idx === histTests.afterRestore.len - 2 && histTests.afterRedo.nodes === 3 && histTests.afterRedo.idx === histTests.afterRestore.len - 1, histTests);
-    check('diff графика: категория, значение ряда и новый ряд', histTests.chartDiff.catChanged && histTests.chartDiff.valChanged && histTests.chartDiff.seriesAdded, histTests.chartDiff);
+    check('восстановление версии и отмена восстановления', histTests.hasRestore && histTests.beforeRestore.nodes === 3 && histTests.afterRestore.nodes === 2 && histTests.afterRestore.text === 'Первый' && histTests.afterRestore.versionsLen === 1 && histTests.afterRestore.emptyDiff && histTests.afterUndo.nodes === 3, histTests);
+    check('diff графика: категория, значение ряда и новый ряд', histTests.versionsAfterChartSave === 2 && histTests.versionsAfterChartEdit === 2 && histTests.chartDiff.catChanged && histTests.chartDiff.valChanged && histTests.chartDiff.seriesAdded, histTests.chartDiff);
     await js(() => window.__diag.setTab('props'));
     await sleep(150);
 
@@ -944,6 +1043,7 @@ app.whenReady().then(async () => {
       const propsText = document.getElementById('panelProps').innerText;
       const propsSwatches = document.querySelectorAll('#panelProps .swatch, #panelProps .font-opt').length;
       const hasSettingsLink = !!Array.from(document.querySelectorAll('#panelProps .btn')).find((b) => /Открыть настройки/.test(b.textContent));
+      const propsHints = document.querySelectorAll('#panelProps .hint').length;
       const btn = document.getElementById('btnSettings');
       btn.click();
       await new Promise((r) => setTimeout(r, 320));
@@ -986,9 +1086,9 @@ app.whenReady().then(async () => {
       D.closeSettings();
       await new Promise((r2) => setTimeout(r2, 150));
       const closed = document.getElementById('settingsBackdrop').classList.contains('hidden');
-      return { propsSwatches, hasSettingsLink, propsHasPaletteTitle: propsText.includes('Палитра'), fits, noOverflow, styleCards, sections, themeBefore, flatStyle, flatBackdrop, flatShadow, neonStyle, neonBorder, uiFont, uiFontCss, lightTheme, darkTheme, closed, styleBack: document.documentElement.dataset.uiStyle };
+      return { propsSwatches, hasSettingsLink, propsHints, propsHasPaletteTitle: propsText.includes('Палитра'), fits, noOverflow, styleCards, sections, themeBefore, flatStyle, flatBackdrop, flatShadow, neonStyle, neonBorder, uiFont, uiFontCss, lightTheme, darkTheme, closed, styleBack: document.documentElement.dataset.uiStyle };
     });
-    check('настройки: отдельное окно (стиль интерфейса, тема, палитра, шрифты) вне свойств, без обрезки', settingsTests.propsSwatches === 0 && !settingsTests.propsHasPaletteTitle && settingsTests.hasSettingsLink && settingsTests.fits && settingsTests.noOverflow && settingsTests.styleCards === 3 && ['Стиль интерфейса', 'Оформление', 'Шрифты', 'Анимации', 'Звуки'].every((t) => settingsTests.sections.includes(t)) && settingsTests.flatStyle === 'flat' && settingsTests.flatBackdrop === 'none' && settingsTests.flatShadow === 'none' && settingsTests.neonStyle === 'neon' && settingsTests.uiFont === 'serif' && /Georgia/i.test(settingsTests.uiFontCss) && settingsTests.lightTheme === 'light' && settingsTests.darkTheme === 'dark' && settingsTests.closed && settingsTests.styleBack === 'glass', settingsTests);
+    check('настройки: отдельное окно (стиль интерфейса, тема, палитра, шрифты) вне свойств, без обрезки и подсказок', settingsTests.propsSwatches === 0 && !settingsTests.propsHasPaletteTitle && !settingsTests.hasSettingsLink && settingsTests.propsHints === 0 && settingsTests.fits && settingsTests.noOverflow && settingsTests.styleCards === 3 && ['Стиль интерфейса', 'Оформление', 'Шрифты', 'Анимации', 'Звуки'].every((t) => settingsTests.sections.includes(t)) && settingsTests.flatStyle === 'flat' && settingsTests.flatBackdrop === 'none' && settingsTests.flatShadow === 'none' && settingsTests.neonStyle === 'neon' && settingsTests.uiFont === 'serif' && /Georgia/i.test(settingsTests.uiFontCss) && settingsTests.lightTheme === 'light' && settingsTests.darkTheme === 'dark' && settingsTests.closed && settingsTests.styleBack === 'glass', settingsTests);
 
     const soundTests = await js(async () => {
       const D = window.__diag;
@@ -1044,9 +1144,54 @@ app.whenReady().then(async () => {
       D.setPref('soundTheme', 'soft');
       D.setPref('soundVolume', 0.55);
       D.setPref('sounds', true);
-      return { hasCtxOrFailed: s0.hasCtx || s0.failed, clickPlayed: afterClick.played, clickLast: afterClick.last, dragPlayed: afterDrag.played, dragLast: afterDrag.last, initialSoundRow, offPref, offStateEnabled: offState.enabled, optsDisabled, testsDisabled, onPref, themePref, themeSoundLast: themeSound.last, volPref };
+      return { hasCtxOrFailed: s0.hasCtx || s0.failed, outputGain: afterClick.outputGain, clickPlayed: afterClick.played, clickLast: afterClick.last, dragPlayed: afterDrag.played, dragLast: afterDrag.last, initialSoundRow, offPref, offStateEnabled: offState.enabled, optsDisabled, testsDisabled, onPref, themePref, themeSoundLast: themeSound.last, volPref };
     });
-    check('звуки: отклик на нажатие и перенос, выключение, громкость и звуковая тема', soundTests.hasCtxOrFailed && soundTests.clickPlayed >= 1 && soundTests.clickLast === 'tap' && soundTests.dragPlayed >= 3 && soundTests.dragLast === 'drop' && soundTests.initialSoundRow && soundTests.offPref === false && soundTests.offStateEnabled === false && soundTests.optsDisabled && soundTests.testsDisabled && soundTests.onPref === true && soundTests.themePref === 'glass' && soundTests.themeSoundLast === 'tap' && soundTests.volPref === 0.3, soundTests);
+    check('звуки: отклик на нажатие и перенос, выключение, громкость и звуковая тема', soundTests.hasCtxOrFailed && Math.abs(soundTests.outputGain - 0.85 * 0.2 * 0.55) < 0.002 && soundTests.clickPlayed >= 1 && soundTests.clickLast === 'tap' && soundTests.dragPlayed >= 3 && soundTests.dragLast === 'drop' && soundTests.initialSoundRow && soundTests.offPref === false && soundTests.offStateEnabled === false && soundTests.optsDisabled && soundTests.testsDisabled && soundTests.onPref === true && soundTests.themePref === 'glass' && soundTests.themeSoundLast === 'tap' && soundTests.volPref === 0.3, soundTests);
+
+    const flowFixedTests = await js(async () => {
+      const D = window.__diag;
+      D.applyParsed({ mode: 'flow', title: 'Фикс', flow: { background: '#123456', background2: '#654321', grid: false, snap: false, snapStep: 25, nodes: [{ id: 'a', text: 'A', x: 101, y: 203 }], edges: [] } }, {});
+      await new Promise((r) => setTimeout(r, 450));
+      D.flow.clearSelection();
+      D.setTab('props');
+      await new Promise((r) => setTimeout(r, 140));
+      const propsText = document.getElementById('panelProps').innerText;
+      const removed = ['Свой фон', 'Градиент фона', 'Сетка из точек', 'Привязка к сетке', 'Шаг сетки', 'Подсказки', 'Открыть настройки'].filter((t) => propsText.includes(t));
+      const hintCount = document.querySelectorAll('#panelProps .hint').length;
+      const doc = D.getDoc();
+      const bgRect = document.querySelector('#flowStage .flow-bg-rect');
+      const grid = document.querySelector('#flowStage .flow-grid');
+      D.flow.addNode('rect', 137, 249);
+      await new Promise((r) => setTimeout(r, 200));
+      const nodes = D.getDoc().flow.nodes;
+      const last = nodes[nodes.length - 1];
+      D.flow.clearSelection();
+      return { bg: doc.flow.background, bg2: doc.flow.background2, grid: doc.flow.grid, snap: doc.flow.snap, step: doc.flow.snapStep, bgFill: bgRect ? bgRect.getAttribute('fill') : '', gridFill: grid ? grid.getAttribute('fill') : '', removed, hintCount, addedX: last.x, addedY: last.y };
+    });
+    check('схема: проект не может включить свой фон/отключить сетку или привязку; шаг всегда 10', flowFixedTests.bg === '' && flowFixedTests.bg2 === '' && flowFixedTests.grid === true && flowFixedTests.snap === true && flowFixedTests.step === 10 && flowFixedTests.bgFill === 'none' && flowFixedTests.gridFill === 'url(#gridPat)' && flowFixedTests.removed.length === 0 && flowFixedTests.hintCount === 0 && flowFixedTests.addedX === 140 && flowFixedTests.addedY === 250, flowFixedTests);
+
+    const appearanceTests = await js(async () => {
+      const D = window.__diag;
+      D.setPref('theme', 'light'); D.setPref('palette', 'ocean'); D.setPref('diagramFont', 'georgia'); D.setPref('animate', false); D.setPref('speed', 1200);
+      await new Promise((r) => setTimeout(r, 220));
+      document.querySelectorAll('#templatesPopover .tpl-item')[0].click();
+      await new Promise((r) => setTimeout(r, 480));
+      const snap1 = { theme: document.documentElement.dataset.theme, palette: document.documentElement.dataset.palette, font: D.getDoc().settings.font, animate: D.getDoc().settings.animate, speed: D.getDoc().settings.speed, prefs: D.getPrefs() };
+      D.applyParsed({ mode: 'chart', title: 'Чужое оформление', settings: { theme: 'dark', palette: 'candy', font: 'mono', animate: true, speed: 2000 }, chart: { kind: 'bar', labels: ['A'], series: [{ name: 'Р', values: [1] }] } }, {});
+      await new Promise((r) => setTimeout(r, 500));
+      const snap2 = { theme: document.documentElement.dataset.theme, palette: document.documentElement.dataset.palette, font: D.getDoc().settings.font, animate: D.getDoc().settings.animate, speed: D.getDoc().settings.speed, prefs: D.getPrefs(), docSettings: Object.assign({}, D.getDoc().settings) };
+      D.setPref('theme', 'dark'); D.setPref('palette', 'aurora'); D.setPref('diagramFont', 'system'); D.setPref('animate', true); D.setPref('speed', 900);
+      await new Promise((r) => setTimeout(r, 220));
+      return { snap1, snap2 };
+    });
+    const appearanceChecks = {
+      s1theme: appearanceTests.snap1.theme === 'light', s1pal: appearanceTests.snap1.palette === 'ocean', s1font: appearanceTests.snap1.font === 'georgia',
+      s1anim: appearanceTests.snap1.animate === false, s1speed: appearanceTests.snap1.speed === 1200,
+      s2theme: appearanceTests.snap2.theme === 'light', s2pal: appearanceTests.snap2.palette === 'ocean', s2font: appearanceTests.snap2.font === 'georgia',
+      s2anim: appearanceTests.snap2.animate === false, s2speed: appearanceTests.snap2.speed === 1200,
+      d2pal: appearanceTests.snap2.docSettings.palette === 'ocean', d2font: appearanceTests.snap2.docSettings.font === 'georgia', d2anim: appearanceTests.snap2.docSettings.animate === false,
+    };
+    check('оформление глобальное: шаблон и проект не меняют тему, палитру, шрифт и анимации', Object.values(appearanceChecks).every(Boolean), { appearanceChecks, snap2doc: appearanceTests.snap2.docSettings });
 
     /* ---------- 11. Темы, палитры, окна меньшего размера ---------- */
     const themeRes = await js(async () => {
@@ -1122,6 +1267,59 @@ app.whenReady().then(async () => {
     });
     check('окно настроек помещается в 1100×700: шапка и кнопки видны, контент прокручивается', compactSettings.fits && compactSettings.noH && compactSettings.footerVisible && compactSettings.scrollable, compactSettings);
 
+    const panelZoomTests = await js(async () => {
+      const D = window.__diag;
+      D.applyParsed({ type: 'bar', title: 'Масштаб', labels: ['A', 'B', 'C'], series: [{ name: '1', values: [3, 6, 4] }, { name: '2', values: [4, 6, 5] }] }, {});
+      await new Promise((r) => setTimeout(r, 1400));
+      const rz = document.getElementById('panelResizer'), sb = document.getElementById('sidebar'), stage = document.querySelector('.stage-card');
+      const r = rz.getBoundingClientRect();
+      const w0 = sb.getBoundingClientRect().width;
+      const sx = r.left + r.width / 2, sy = r.top + r.height / 2;
+      rz.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: sx, clientY: sy, pointerId: 3 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: sx - 50, clientY: sy, pointerId: 3 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: sx - 50, clientY: sy, pointerId: 3 }));
+      await new Promise((r2) => setTimeout(r2, 160));
+      const w1 = sb.getBoundingClientRect().width;
+      const st = stage.getBoundingClientRect(), sr = sb.getBoundingClientRect();
+      const overlap = st.right > sr.left + 1;
+      const zoomVisible = !document.getElementById('zoomControls').classList.contains('hidden');
+      const z0 = D.chart.view.k;
+      document.getElementById('zoomIn').click();
+      await new Promise((r2) => setTimeout(r2, 1100));
+      const z1 = D.chart.view.k;
+      const label = document.getElementById('zoomLabel').textContent;
+      document.getElementById('zoomFit').click();
+      await new Promise((r2) => setTimeout(r2, 1100));
+      const z2 = D.chart.view.k;
+      const propsPanel = document.getElementById('panelProps');
+      const propsNoX = propsPanel.scrollWidth <= propsPanel.clientWidth + 1;
+      const pref = D.getPrefs().panelWidth;
+      D.setPref('panelWidth', 344);
+      await new Promise((r2) => setTimeout(r2, 120));
+      return { w0, w1, delta: w1 - w0, pref, overlap, zoomVisible, z0, z1, z2, label, propsNoX, innerWidth: window.innerWidth };
+    });
+    check('панель свойств масштабируется перетаскиванием, график — колесом и кнопками масштаба', Math.abs(panelZoomTests.delta - 50) <= 3 && Math.abs(panelZoomTests.pref - panelZoomTests.w1) <= 3 && !panelZoomTests.overlap && panelZoomTests.zoomVisible && panelZoomTests.z1 > panelZoomTests.z0 + 0.1 && parseFloat(panelZoomTests.label) >= 115 && Math.abs(panelZoomTests.z2 - 1) < 0.02 && panelZoomTests.propsNoX, panelZoomTests);
+
+    win.setBounds({ x: 40, y: 40, width: 980, height: 680 });
+    await sleep(600);
+    const responsive = await js(() => {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const rect = (sel) => { const e = document.querySelector(sel); return e ? e.getBoundingClientRect() : null; };
+      const stage = rect('.stage-card'), side = rect('.sidebar');
+      const toolbar = rect('#chartToolbar'), host = rect('.chart-svg-host');
+      const panel = document.getElementById('panelProps');
+      return {
+        vw, vh, sidebar: Math.round(side.width), stage: [Math.round(stage.width), Math.round(stage.height)],
+        overlap: stage.right > side.left + 1,
+        overflowX: document.documentElement.scrollWidth > vw + 1,
+        toolbarBottom: toolbar.bottom, hostTop: host.top,
+        propsOverflow: panel.scrollWidth > panel.clientWidth + 1,
+        toolbarInside: toolbar.left >= stage.left - 1 && toolbar.right <= stage.right + 1,
+        zoomInside: rect('#zoomControls').right <= vw + 1,
+      };
+    });
+    check('при изменении окна до 980×680 текст и панели не накладываются друг на друга', !responsive.overlap && !responsive.overflowX && !responsive.propsOverflow && responsive.toolbarInside && responsive.hostTop >= responsive.toolbarBottom - 1 && responsive.zoomInside && responsive.stage[0] > 350 && responsive.stage[1] > 350, responsive);
+
     win.setBounds({ x: 40, y: 40, width: 1480, height: 920 });
     await sleep(500);
     // финальный тёмный вид для скриншота
@@ -1137,6 +1335,23 @@ app.whenReady().then(async () => {
     await js(() => { const D = window.__diag; D.flow.clearSelection(); D.setTab('json'); });
     await sleep(300);
     await shot('11-json-tab.png');
+
+    // Первый запуск в чистом профиле: английский по умолчанию → выбор языка → настройки → редактор
+    const obWin = new BrowserWindow({
+      width: 1100, height: 760, show: false,
+      webPreferences: { preload: path.join(root, 'preload.js'), contextIsolation: true, nodeIntegration: false, partition: 'onboard-test-' + Date.now() },
+    });
+    await obWin.loadFile(path.join(root, 'renderer', 'index.html'));
+    await sleep(1600);
+    const ob1 = await obWin.webContents.executeJavaScript(`(() => { const active = document.querySelector('.lang-onboard-item.active'); return { lang: document.documentElement.lang, brand: document.querySelector('.brand-name').textContent, title: document.getElementById('langTitle').textContent, visible: !document.getElementById('langBackdrop').classList.contains('hidden'), active: active ? active.dataset.lang : '', count: document.querySelectorAll('.lang-onboard-item').length, settingsOpen: !document.getElementById('settingsBackdrop').classList.contains('hidden') }; })()`, true);
+    await obWin.webContents.executeJavaScript(`document.querySelector('.lang-onboard-item[data-lang="ru"]').click()`, true);
+    await sleep(800);
+    const ob2 = await obWin.webContents.executeJavaScript(`(() => ({ lang: document.documentElement.lang, langHidden: document.getElementById('langBackdrop').classList.contains('hidden'), settingsOpen: !document.getElementById('settingsBackdrop').classList.contains('hidden'), sections: document.querySelectorAll('#settingsBody .set-section-title').length, store: localStorage.getItem('dia.lang'), onboarded: localStorage.getItem('dia.onboarded') }))()`, true);
+    await obWin.webContents.executeJavaScript(`document.getElementById('btnSettingsDone').click()`, true);
+    await sleep(400);
+    const ob3 = await obWin.webContents.executeJavaScript(`(() => ({ settingsHidden: document.getElementById('settingsBackdrop').classList.contains('hidden'), langHidden: document.getElementById('langBackdrop').classList.contains('hidden'), editorVisible: getComputedStyle(document.querySelector('.stage-card')).display !== 'none', hasDiag: !!window.__diag }))()`, true);
+    obWin.destroy();
+    check('первый запуск: английский по умолчанию, выбор языка → настройки → редактор', ob1.lang === 'en' && ob1.brand === 'Dia' && ob1.title === 'Choose language' && ob1.visible && ob1.active === 'en' && ob1.count === 8 && !ob1.settingsOpen && ob2.lang === 'ru' && ob2.langHidden && ob2.settingsOpen && ob2.sections === 5 && ob2.store === 'ru' && ob2.onboarded === '1' && ob3.settingsHidden && ob3.langHidden && ob3.editorVisible && ob3.hasDiag, { ob1, ob2, ob3 });
 
     check('нет ошибок в консоли рендерера', errors.length === 0, errors);
   } catch (e) {

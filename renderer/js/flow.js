@@ -27,7 +27,7 @@
   function shapeGeometry(shape, w, h, radius) {
     switch (shape) {
       case 'rect':
-        return { d: roundedRectPath(w, h, 0) };
+        return { d: roundedRectPath(w, h, 0), textBox: { w: w - 26, h: h - 14 }, centerY: h / 2 };
       case 'rounded':
         return { d: roundedRectPath(w, h, radius), textBox: { w: w - 26, h: h - 14 }, centerY: h / 2 };
       case 'pill':
@@ -169,20 +169,11 @@
       shadow.appendChild(drop);
       this.defs.appendChild(shadow);
 
-      // фон холста: сплошной или градиент из двух цветов
-      let bgFill = flow.background || 'none';
-      if (flow.background && flow.background2 && String(flow.background2).toLowerCase() !== String(flow.background).toLowerCase()) {
-        const bgGrad = svg('linearGradient', { id: 'bgGrad', x1: '0', y1: '0', x2: '1', y2: '1' });
-        bgGrad.appendChild(svg('stop', { offset: '0', 'stop-color': flow.background }));
-        bgGrad.appendChild(svg('stop', { offset: '1', 'stop-color': flow.background2 }));
-        this.defs.appendChild(bgGrad);
-        bgFill = 'url(#bgGrad)';
-      }
-      this.bgRect.setAttribute('fill', bgFill);
+      // Фон схемы всегда берётся из оформления приложения (свой фон убран).
+      this.bgRect.setAttribute('fill', 'none');
 
-      // grid
-      if (flow.grid) this._drawGrid(flow);
-      else this.gridRect.setAttribute('fill', 'none');
+      // Сетка из точек включена всегда; шаг привязки — фиксированные 10.
+      this._drawGrid();
 
       this._renderEdges(doc);
       this._renderNodes(doc, opts.animate === true);
@@ -191,9 +182,8 @@
       this._applyView();
     }
 
-    _drawGrid(flow) {
-      const base = Math.max(8, flow.snapStep || 10);
-      const step = base <= 10 ? 20 : (base <= 20 ? 40 : Math.min(base * 2, 100));
+    _drawGrid() {
+      const step = 20; // фиксированный шаг сетки при snapStep = 10
       const pat = svg('pattern', { id: 'gridPat', width: step, height: step, patternUnits: 'userSpaceOnUse', x: 0, y: 0 });
       pat.appendChild(svg('circle', { cx: step / 2, cy: step / 2, r: 1.3, fill: this.colors.gridDot }));
       this.defs.appendChild(pat);
@@ -320,6 +310,8 @@
         else if (edge.dash === 'dot') attrs['stroke-dasharray'] = `${edge.width * 0.1} ${edge.width * 2.6}`;
         if (edge.arrow === 'end' || edge.arrow === 'both') attrs['marker-end'] = `url(#${mk})`;
         if (edge.arrow === 'start' || edge.arrow === 'both') attrs['marker-start'] = `url(#${mk})`;
+        attrs['data-marker-end'] = attrs['marker-end'] || '';
+        attrs['data-marker-start'] = attrs['marker-start'] || '';
         const line = svg('path', attrs);
         g.append(hit, line);
         let runner = null;
@@ -621,10 +613,9 @@
 
     /* ---------------- Действия ---------------- */
 
-    _snap(v, flow) {
-      if (!flow.snap) return round(v);
-      const st = Math.max(1, flow.snapStep || 10);
-      return Math.round(v / st) * st;
+    _snap(v) {
+      // Привязка к сетке и шаг 10 зафиксированы и не зависят от документа.
+      return Math.round(v / 10) * 10;
     }
 
     _newNode(x, y, shape) {
@@ -739,10 +730,8 @@
         arr.forEach((node, i) => {
           node.x = 80 + l * colW + (colMaxW - node.w) / 2;
           node.y = centerY - ((arr.length - 1) * rowGap) / 2 + i * rowGap - node.h / 2;
-          if (flow.snap) {
-            node.x = this._snap(node.x, flow);
-            node.y = this._snap(node.y, flow);
-          }
+          node.x = this._snap(node.x);
+          node.y = this._snap(node.y);
         });
       });
       this.render();
@@ -774,7 +763,13 @@
         maxX = Math.max(maxX, n.x + n.w); maxY = Math.max(maxY, n.y + n.h);
       });
       const pad = 64;
-      const topInset = 62;
+      let topInset = 62;
+      const toolbar = document.getElementById('flowToolbar');
+      if (toolbar && !toolbar.classList.contains('hidden')) {
+        const sr = this.container.getBoundingClientRect();
+        const tr = toolbar.getBoundingClientRect();
+        if (sr.height > 0 && tr.height > 0) topInset = Math.max(62, Math.round(tr.bottom - sr.top + 16));
+      }
       const bw = Math.max(1, maxX - minX + pad * 2), bh = Math.max(1, maxY - minY + pad * 2);
       const k = clamp(Math.min(cw / bw, (ch - topInset) / bh), 0.2, 1.25);
       this._setView({ k, x: (cw - (maxX - minX) * k) / 2 - minX * k, y: topInset + ((ch - topInset) - (maxY - minY) * k) / 2 - minY * k }, animate);
@@ -1180,8 +1175,7 @@
       minX -= pad; minY -= pad; maxX += pad; maxY += pad;
       const bw = Math.max(320, maxX - minX), bh = Math.max(220, maxY - minY);
 
-      const bg = flow.background || (this.theme === 'dark' ? '#0b1020' : '#f5f7fe');
-      const useBgGrad = !!(flow.background && flow.background2 && String(flow.background2).toLowerCase() !== String(flow.background).toLowerCase());
+      const bg = this.theme === 'dark' ? '#0b1020' : '#f5f7fe';
       clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
       clone.setAttribute('width', bw);
       clone.setAttribute('height', bh);
@@ -1191,14 +1185,22 @@
       if (bgRect) {
         bgRect.setAttribute('x', minX); bgRect.setAttribute('y', minY);
         bgRect.setAttribute('width', bw); bgRect.setAttribute('height', bh);
-        bgRect.setAttribute('fill', useBgGrad ? 'url(#bgGrad)' : bg);
+        bgRect.setAttribute('fill', bg);
       }
       if (gridRect) {
         gridRect.setAttribute('x', minX); gridRect.setAttribute('y', minY);
         gridRect.setAttribute('width', bw); gridRect.setAttribute('height', bh);
-        if (!flow.grid) gridRect.remove();
       }
-      // маркеры у выбранных/подсвеченных связей не мешают — они в defs
+      // Экспорт не должен зависеть от незавершённой анимации появления связей.
+      clone.querySelectorAll('.edge-line').forEach((line) => {
+        line.style.strokeDasharray = '';
+        line.style.strokeDashoffset = '';
+        const me = line.getAttribute('data-marker-end');
+        const ms = line.getAttribute('data-marker-start');
+        if (me) line.setAttribute('marker-end', me); else line.removeAttribute('marker-end');
+        if (ms) line.setAttribute('marker-start', ms); else line.removeAttribute('marker-start');
+      });
+      clone.querySelectorAll('.edge-runner').forEach((el) => el.remove());
       clone.querySelectorAll('.edge.selected').forEach((g) => g.classList.remove('selected'));
       // селектор-стили не нужны — все атрибуты инлайновые
       const str = new XMLSerializer().serializeToString(clone);

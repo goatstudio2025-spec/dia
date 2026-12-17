@@ -138,7 +138,9 @@
         </footer>
       </section>
 
-      <aside class="sidebar">
+      <div class="panel-resizer" id="panelResizer" role="separator" aria-orientation="vertical" title="Ширина панели" data-i18n-title="Ширина панели"></div>
+
+      <aside class="sidebar" id="sidebar">
         <div class="tabs" id="sidebarTabs" data-tab="props">
           <span class="tab-pill"></span>
           <button class="tab-btn active" data-tab="props" id="tabPropsBtn" type="button"></button>
@@ -170,6 +172,19 @@
         </div>
       </aside>
     </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="langBackdrop">
+    <section class="lang-modal" id="langModal" role="dialog" aria-modal="true" aria-labelledby="langTitle">
+      <header class="lang-modal-head">
+        <span class="settings-ico" id="langHeadIco" aria-hidden="true"></span>
+        <div class="settings-head-txt">
+          <div class="settings-title" id="langTitle" data-i18n="Выберите язык">Выберите язык</div>
+          <div class="settings-sub" data-i18n="Потом откроются настройки">Потом откроются настройки</div>
+        </div>
+      </header>
+      <div class="lang-onboard-list" id="langOnboardList"></div>
+    </section>
   </div>
 
   <div class="modal-backdrop hidden" id="settingsBackdrop">

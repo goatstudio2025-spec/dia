@@ -21,6 +21,14 @@ First public release of **Dia** (Russian: **Диа**).
 
 ### Changed
 
+- Appearance (theme, palette, diagram/UI fonts, animations, sounds) is now global in Settings and no longer tied to templates or projects.
+- First launch asks to choose a language (English by default), then opens Settings; **Done** returns to the editor.
+- Flowchart canvas: custom background removed; dotted grid, snap-to-grid and 10 px step are fixed. Properties panel no longer shows hints, shortcut lists or settings links.
+- Charts: stacked mode removed; grid, legend, value/percentage labels and series difference are always on and cannot be disabled; axis ticks are calculated automatically; bar corner radius stays configurable.
+- Series difference is drawn as a chain from each series to the next one, up to the last, along the same stripe.
+- History versions are created only on save (Ctrl+S); undo/redo remains separate from saved versions.
+- The properties panel is resizable (drag divider or Ctrl+wheel); the chart can be zoomed with the wheel, zoom buttons and panned with the middle mouse button.
+- Interface sounds are five times quieter; performance improved (CSS containment, global preference application without rerendering, no dead property code).
 - Rebranded to **Dia** / **Диа**: window, shortcuts, installers, tool namespace (`mcp__dia__*`), skill folder, repository and docs.
 - New app icon: the branching-block mark now spells **d · i · a**, one large lowercase letter cut out of each block.
 - `npm run install:mcp` removes the legacy `dia` entry and skill folder automatically.
@@ -28,6 +36,10 @@ First public release of **Dia** (Russian: **Диа**).
 
 ### Fixed
 
+- Legend labels no longer jump away on hover (removed conflicting CSS transform).
+- Rectangle blocks no longer produce NaN text coordinates.
+- Exported SVG no longer keeps unfinished edge animation state.
+- Window resizing no longer makes chart/properties text overlap panels (safe top inset, wrapping and containment).
 - Templates popover painting under the chart canvas; equal template columns with no horizontal overflow.
 - Chart series difference label rendered as plain text (no signs, outline or pill); pie/donut switcher lives on the chart canvas.
 - CI test accepts compact Windows runner screens.

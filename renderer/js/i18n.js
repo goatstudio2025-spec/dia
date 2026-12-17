@@ -17,16 +17,22 @@
   function fromStorage() {
     try { return localStorage.getItem(STORE_KEY); } catch (e) { return null; }
   }
-  function detectLang() {
+  function queryLang() {
     try {
       const q = new URLSearchParams(location.search).get('lang');
       if (q && IDS.includes(q)) return q;
     } catch (e) { /* ignore */ }
+    return null;
+  }
+  function storedLang() {
     const saved = fromStorage();
-    if (saved && IDS.includes(saved)) return saved;
-    const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'ru').slice(0, 2).toLowerCase();
-    if (IDS.includes(nav)) return nav;
-    return 'en';
+    return saved && IDS.includes(saved) ? saved : null;
+  }
+  function hasChosenLang() { return !!(queryLang() || storedLang()); }
+  function detectLang() {
+    // По умолчанию — английский; язык из системы больше не навязывается.
+    // При первом запуске приложение само предложит выбрать язык.
+    return queryLang() || storedLang() || 'en';
   }
 
   let lang = detectLang();
@@ -80,7 +86,7 @@
   function getLang() { return lang; }
   function langInfo(code) { return LANGS.find((l) => l.id === (code || lang)) || LANGS[0]; }
 
-  window.I18n = { LANGS, t, setLang, getLang, applyStatic, detectLang, langInfo };
+  window.I18n = { LANGS, t, setLang, getLang, applyStatic, detectLang, langInfo, hasChosenLang, hasQueryLang: () => !!queryLang() };
   document.documentElement.lang = lang;
   if (window.U && typeof U.setLocale === 'function') U.setLocale(lang);
 })();

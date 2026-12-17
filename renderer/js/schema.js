@@ -91,9 +91,9 @@
         labels: [],
         series: [],
         options: {
-          showGrid: true, showLegend: true, showValues: false,
-          smooth: true, stacked: false, donut: 0.62,
-          ticks: 5, barRadius: 7, lineWidth: 3, showPoints: true, showDiff: false, seriesIndex: 0,
+          showGrid: true, showLegend: true, showValues: true,
+          smooth: true, donut: 0.62,
+          barRadius: 7, lineWidth: 3, showPoints: true, showDiff: true, seriesIndex: 0,
         },
       },
     };
@@ -146,14 +146,15 @@
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       throw new Error(T('Раздел "flow" должен быть объектом со списками nodes и edges.'));
     }
-    if (flow.background2 === undefined) flow.background2 = '';
     if (!['bezier', 'straight', 'step'].includes(flow.newEdgeStyle)) flow.newEdgeStyle = 'bezier';
     if (flow.newEdgeAnimated === undefined) flow.newEdgeAnimated = true;
-    if (raw.background !== undefined) flow.background = colorStr(raw.background);
-    if (raw.background2 !== undefined) flow.background2 = colorStr(raw.background2);
-    if (raw.grid !== undefined) flow.grid = bool(raw.grid, flow.grid);
-    if (raw.snap !== undefined) flow.snap = bool(raw.snap, flow.snap);
-    if (raw.snapStep !== undefined) flow.snapStep = U.clamp(num(raw.snapStep, flow.snapStep), 2, 100);
+    // Оформление холста зафиксировано: без пользовательского фона, сетка из точек,
+    // привязка к сетке и шаг 10 не отключаются и не меняются проектом/шаблоном.
+    flow.background = '';
+    flow.background2 = '';
+    flow.grid = true;
+    flow.snap = true;
+    flow.snapStep = 10;
     if (raw.newEdgeStyle !== undefined) {
       const nes = String(raw.newEdgeStyle).toLowerCase();
       flow.newEdgeStyle = ['bezier', 'straight', 'step'].includes(nes) ? nes : 'bezier';
@@ -347,7 +348,7 @@
     }
 
     const optSrc = {};
-    const OPT_KEYS = ['showGrid', 'showLegend', 'showValues', 'smooth', 'stacked', 'donut', 'innerRadius', 'cutout', 'legend', 'grid', 'ticks', 'barRadius', 'lineWidth', 'showPoints', 'points', 'showDiff', 'diff', 'difference', 'seriesIndex', 'activeSeries', 'viewSeries', 'seriesView'];
+    const OPT_KEYS = ['smooth', 'donut', 'innerRadius', 'cutout', 'barRadius', 'lineWidth', 'showPoints', 'points', 'seriesIndex', 'activeSeries', 'viewSeries', 'seriesView'];
     const copyOpts = (obj) => {
       if (!obj || typeof obj !== 'object') return;
       for (const k of OPT_KEYS) {
@@ -361,30 +362,25 @@
     }
 
     const opts = Object.assign({}, defaultDoc().chart.options, chart.options || {});
-    if (optSrc.showGrid !== undefined) opts.showGrid = bool(optSrc.showGrid, opts.showGrid);
-    if (optSrc.grid !== undefined) opts.showGrid = bool(optSrc.grid, opts.showGrid);
-    if (optSrc.showLegend !== undefined) opts.showLegend = bool(optSrc.showLegend, opts.showLegend);
-    if (optSrc.legend !== undefined) opts.showLegend = bool(optSrc.legend, opts.showLegend);
-    if (optSrc.showValues !== undefined) opts.showValues = bool(optSrc.showValues, opts.showValues);
     if (optSrc.smooth !== undefined) opts.smooth = bool(optSrc.smooth, opts.smooth);
-    if (optSrc.stacked !== undefined) opts.stacked = bool(optSrc.stacked, opts.stacked);
-    if (optSrc.ticks !== undefined) opts.ticks = Math.round(U.clamp(num(optSrc.ticks, opts.ticks), 3, 10));
     if (optSrc.barRadius !== undefined) opts.barRadius = U.clamp(num(optSrc.barRadius, opts.barRadius), 0, 24);
     if (optSrc.lineWidth !== undefined) opts.lineWidth = U.clamp(num(optSrc.lineWidth, opts.lineWidth), 0.5, 10);
     if (optSrc.showPoints !== undefined) opts.showPoints = bool(optSrc.showPoints, opts.showPoints);
     if (optSrc.points !== undefined) opts.showPoints = bool(optSrc.points, opts.showPoints);
-    if (optSrc.showDiff !== undefined) opts.showDiff = bool(optSrc.showDiff, opts.showDiff);
-    if (optSrc.diff !== undefined) opts.showDiff = bool(optSrc.diff, opts.showDiff);
-    if (optSrc.difference !== undefined) opts.showDiff = bool(optSrc.difference, opts.showDiff);
     if (optSrc.seriesIndex !== undefined) opts.seriesIndex = Math.max(0, Math.round(num(optSrc.seriesIndex, opts.seriesIndex)));
     if (optSrc.activeSeries !== undefined) opts.seriesIndex = Math.max(0, Math.round(num(optSrc.activeSeries, opts.seriesIndex)));
     if (optSrc.viewSeries !== undefined) opts.seriesIndex = Math.max(0, Math.round(num(optSrc.viewSeries, opts.seriesIndex)));
     if (optSrc.seriesView !== undefined) opts.seriesIndex = Math.max(0, Math.round(num(optSrc.seriesView, opts.seriesIndex)));
-    if (!Number.isFinite(opts.ticks)) opts.ticks = 5;
+    // Обязательные элементы графика: сетка, легенда, значения и разница включены всегда.
+    opts.showGrid = true;
+    opts.showLegend = true;
+    opts.showValues = true;
+    opts.showDiff = true;
+    delete opts.stacked;
+    delete opts.ticks;
     if (!Number.isFinite(opts.barRadius)) opts.barRadius = 7;
     if (!Number.isFinite(opts.lineWidth)) opts.lineWidth = 3;
     if (opts.showPoints === undefined) opts.showPoints = true;
-    if (opts.showDiff === undefined) opts.showDiff = false;
     if (!Number.isFinite(opts.seriesIndex) || opts.seriesIndex < 0) opts.seriesIndex = 0;
     let donutSrc = optSrc.donut !== undefined ? optSrc.donut : (optSrc.innerRadius !== undefined ? optSrc.innerRadius : optSrc.cutout);
     if (donutSrc !== undefined) {
@@ -483,7 +479,6 @@
   function flowOrder() {
     return {
       mode: 'flow', title: L('Обработка заказа', 'Order processing'),
-      settings: { palette: 'aurora' },
       flow: {
         grid: true, snap: true, snapStep: 10,
         nodes: [
@@ -511,7 +506,6 @@
   function flowTeam() {
     return {
       mode: 'flow', title: L('Структура команды', 'Team structure'),
-      settings: { palette: 'ocean' },
       flow: {
         grid: true, snap: true, snapStep: 10,
         nodes: [
@@ -546,7 +540,6 @@
   function flowArch() {
     return {
       mode: 'flow', title: L('Архитектура приложения', 'Application architecture'),
-      settings: { palette: 'aurora' },
       flow: {
         grid: true, snap: true, snapStep: 10,
         nodes: [
@@ -590,7 +583,7 @@
               { name: '2025', values: [120, 145, 132, 168, 190, 176, 205, 228], color: '' },
               { name: '2026', values: [140, 172, 165, 198, 232, 218, 260, 284], color: '' },
             ],
-            options: { showGrid: true, showLegend: true, showValues: false, smooth: true, stacked: false, donut: 0.62 },
+            options: { smooth: true, donut: 0.62 },
           },
         },
       },
@@ -598,7 +591,6 @@
         id: 'area-traffic', name: 'Трафик сайта', desc: 'Плавная диаграмма области',
         doc: {
           mode: 'chart', title: L('Трафик сайта', 'Website traffic'),
-          settings: { palette: 'ocean' },
           chart: {
             kind: 'area', title: L('Трафик сайта за неделю', 'Website traffic this week'), subtitle: L('визиты', 'visits'),
             labels: L(['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'], ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']),
@@ -606,7 +598,7 @@
               { name: L('Визиты', 'Visits'), values: [1420, 1680, 1540, 1890, 2100, 1760, 1520], color: '' },
               { name: L('Уникальные', 'Unique'), values: [920, 1100, 1010, 1250, 1380, 1180, 990], color: '' },
             ],
-            options: { showGrid: true, showLegend: true, showValues: false, smooth: true, stacked: false, donut: 0.62 },
+            options: { smooth: true, donut: 0.62 },
           },
         },
       },
@@ -614,7 +606,6 @@
         id: 'donut-share', name: 'Доли рынка', desc: 'Кольцевая: выбор периода',
         doc: {
           mode: 'chart', title: L('Доли рынка', 'Market share'),
-          settings: { palette: 'candy' },
           chart: {
             kind: 'donut', title: L('Доли рынка', 'Market share'), subtitle: L('по итогам года, %', 'yearly results, %'),
             labels: L(['Аврора', 'Океан', 'Закат', 'Изумруд', 'Прочие'], ['Aurora', 'Ocean', 'Sunset', 'Emerald', 'Others']),
@@ -622,7 +613,7 @@
               { name: L('2025 год', '2025'), values: [34, 26, 18, 12, 10], color: '' },
               { name: L('2026 год', '2026'), values: [31, 27, 20, 13, 9], color: '' },
             ],
-            options: { showGrid: false, showLegend: true, showValues: true, smooth: true, stacked: false, donut: 0.64, seriesIndex: 0 },
+            options: { smooth: true, donut: 0.64, seriesIndex: 0 },
           },
         },
       },
@@ -630,7 +621,6 @@
         id: 'radar-team', name: 'Навыки команды', desc: 'Радарная диаграмма',
         doc: {
           mode: 'chart', title: L('Навыки команды', 'Team skills'),
-          settings: { palette: 'aurora' },
           chart: {
             kind: 'radar', title: L('Навыки команды', 'Team skills'), subtitle: L('оценка 0–100', 'score 0–100'),
             labels: L(['Дизайн', 'Код', 'Тесты', 'Документация', 'Скорость', 'UX'], ['Design', 'Code', 'Testing', 'Docs', 'Speed', 'UX']),
@@ -638,7 +628,7 @@
               { name: L('Команда А', 'Team A'), values: [85, 78, 65, 70, 90, 82], color: '' },
               { name: L('Команда Б', 'Team B'), values: [70, 88, 80, 62, 74, 68], color: '' },
             ],
-            options: { showGrid: true, showLegend: true, showValues: false, smooth: true, stacked: false, donut: 0.62 },
+            options: { smooth: true, donut: 0.62 },
           },
         },
       },
@@ -646,20 +636,18 @@
         id: 'hbar-budget', name: 'Бюджет проекта', desc: 'Горизонтальные столбцы',
         doc: {
           mode: 'chart', title: L('Бюджет проекта', 'Project budget'),
-          settings: { palette: 'emerald' },
           chart: {
             kind: 'hbar', title: L('Бюджет проекта', 'Project budget'), subtitle: L('тыс. ₽', 'K ₽'),
             labels: L(['Команда', 'Маркетинг', 'Инфраструктура', 'Инструменты', 'Прочее'], ['Team', 'Marketing', 'Infrastructure', 'Tools', 'Other']),
             series: [{ name: L('Бюджет', 'Budget'), values: [420, 180, 120, 60, 40], color: '' }],
-            options: { showGrid: true, showLegend: false, showValues: true, smooth: true, stacked: false, donut: 0.62 },
+            options: { smooth: true, donut: 0.62 },
           },
         },
       },
       {
-        id: 'stacked-channels', name: 'Каналы продаж', desc: 'Накопительные столбцы',
+        id: 'channels-sales', name: 'Каналы продаж', desc: 'Столбцы: три ряда данных',
         doc: {
           mode: 'chart', title: L('Каналы продаж', 'Sales channels'),
-          settings: { palette: 'sunset' },
           chart: {
             kind: 'bar', title: L('Каналы продаж', 'Sales channels'), subtitle: L('по кварталам', 'by quarter'),
             labels: L(['Кв 1', 'Кв 2', 'Кв 3', 'Кв 4'], ['Q1', 'Q2', 'Q3', 'Q4']),
@@ -668,7 +656,7 @@
               { name: L('Розница', 'Retail'), values: [30, 34, 31, 38], color: '' },
               { name: L('Партнёры', 'Partners'), values: [18, 22, 26, 30], color: '' },
             ],
-            options: { showGrid: true, showLegend: true, showValues: false, smooth: true, stacked: true, donut: 0.62 },
+            options: { smooth: true, donut: 0.62 },
           },
         },
       },
@@ -676,7 +664,6 @@
         id: 'pie-simple', name: 'Круговая диаграмма', desc: 'Круговая: выбор ряда',
         doc: {
           mode: 'chart', title: L('Структура расходов', 'Expense breakdown'),
-          settings: { palette: 'sunset' },
           chart: {
             kind: 'pie', title: L('Структура расходов', 'Expense breakdown'), subtitle: '',
             labels: L(['Жильё', 'Еда', 'Транспорт', 'Развлечения', 'Накопления'], ['Housing', 'Food', 'Transport', 'Leisure', 'Savings']),
@@ -684,7 +671,7 @@
               { name: L('План', 'Plan'), values: [35, 25, 12, 13, 15], color: '' },
               { name: L('Факт', 'Actual'), values: [30, 27, 14, 12, 17], color: '' },
             ],
-            options: { showGrid: false, showLegend: true, showValues: true, smooth: true, stacked: false, donut: 0.62, seriesIndex: 0 },
+            options: { smooth: true, donut: 0.62, seriesIndex: 0 },
           },
         },
       },
@@ -696,7 +683,7 @@
             kind: 'line', title: L('Температура в июле', 'July temperature'), subtitle: '°C',
             labels: ['1', '5', '10', '15', '20', '25', '30'],
             series: [{ name: L('Днём', 'Daytime'), values: [21, 23, 25, 24, 27, 26, 22], color: '' }],
-            options: { showGrid: true, showLegend: true, showValues: true, smooth: true, stacked: false, donut: 0.62 },
+            options: { smooth: true, donut: 0.62 },
           },
         },
       },

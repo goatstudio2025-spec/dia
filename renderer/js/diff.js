@@ -66,12 +66,8 @@
     if (a.mode !== b.mode) {
       items.push(chg(T('Режим'), pair(a.mode === 'chart' ? T('График') : T('Схема'), b.mode === 'chart' ? T('График') : T('Схема'))));
     }
-    const sa = a.settings || {}, sb = b.settings || {};
-    if (sa.theme !== sb.theme) items.push(chg(T('Тема'), pair(sa.theme === 'light' ? T('Светлая') : T('Тёмная'), sb.theme === 'light' ? T('Светлая') : T('Тёмная'))));
-    if (sa.palette !== sb.palette) items.push(chg(T('Палитра'), pair(palName(sa.palette), palName(sb.palette))));
-    if (sa.font !== sb.font) items.push(chg(T('Шрифт'), pair(fontName(sa.font), fontName(sb.font))));
-    if (!same(sa.animate !== false, sb.animate !== false)) items.push(chg(T('Анимации'), pair(sa.animate !== false, sb.animate !== false)));
-    if (!same(sa.speed, sb.speed)) items.push(chg(T('Скорость анимации'), pair(T('{v} мс', { v: sa.speed || 0 }), T('{v} мс', { v: sb.speed || 0 }))));
+    // Оформление (тема, палитра, шрифт, анимации, скорость) хранится глобально
+    // и не относится к содержимому проекта, поэтому в различия не попадает.
   }
 
   function diffCanvas(a, b, items) {
@@ -84,11 +80,6 @@
       const sw = (c) => /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? `<span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:${esc(c)};vertical-align:middle;margin-right:4px"></span>` : '';
       return `${sw(x)}<span class="diff-old">${esc(fmt(x))}</span> → ${sw(y)}<span class="diff-new">${esc(fmt(y))}</span>`;
     };
-    fld('background', T('Фон холста'), colorFmt);
-    fld('background2', T('Второй цвет фона'), colorFmt);
-    fld('grid', T('Сетка из точек'));
-    fld('snap', T('Привязка к сетке'));
-    fld('snapStep', T('Шаг сетки'), (x, y) => pair(x + ' px', y + ' px'));
     fld('newEdgeStyle', T('Форма новых связей'), (x, y) => pair(styleName(x), styleName(y)));
     fld('newEdgeAnimated', T('Бегущие точки у новых связей'));
   }
@@ -240,11 +231,9 @@
     const oa = (a.chart && a.chart.options) || {};
     const ob = (b.chart && b.chart.options) || {};
     const defs = [
-      ['showGrid', T('Сетка')], ['showLegend', T('Легенда')], ['showValues', T('Подписи значений')],
-      ['smooth', T('Плавные линии')], ['stacked', T('Накопительные')], ['donut', T('Толщина кольца'), (v) => Math.round(v * 100) + '%'],
-      ['ticks', T('Деления оси')], ['barRadius', T('Скругление столбцов'), (v) => v + ' px'],
+      ['smooth', T('Плавные линии')], ['donut', T('Толщина кольца'), (v) => Math.round(v * 100) + '%'],
+      ['barRadius', T('Скругление столбцов'), (v) => v + ' px'],
       ['lineWidth', T('Толщина линий'), (v) => v + ' px'], ['showPoints', T('Точки на линиях')],
-      ['showDiff', T('Разница между рядами (Δ)')],
       ['seriesIndex', T('Показываемый ряд'), (v) => T('№{n}', { n: (Number(v) || 0) + 1 })],
     ];
     defs.forEach(([key, label, f]) => {

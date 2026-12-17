@@ -52,6 +52,14 @@ async function renderOne(job) {
     const scale = ${JSON.stringify(scale)};
     const D = window.__diag;
     if (!D) throw new Error('Приложение ещё не инициализировано');
+    // Головной рендер уважает оформление из JSON, при этом в самом приложении
+    // оформление глобальное и от проектов не зависит.
+    const st = (docInput && docInput.settings) || {};
+    D.setPref('theme', st.theme === 'light' ? 'light' : 'dark');
+    D.setPref('palette', typeof st.palette === 'string' && window.Schema && Schema.PALETTES[st.palette] ? st.palette : 'aurora');
+    D.setPref('diagramFont', typeof st.font === 'string' && window.Schema && Schema.FONTS[st.font] ? st.font : 'system');
+    D.setPref('animate', st.animate !== false);
+    D.setPref('speed', Number.isFinite(Number(st.speed)) ? Math.max(200, Math.min(2400, Number(st.speed))) : 900);
     const applied = D.applyParsed(docInput, {});
     if (applied === false) throw new Error('Документ не прошёл проверку');
     const current = D.getDoc();

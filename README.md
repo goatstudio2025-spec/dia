@@ -7,7 +7,7 @@
 [![Downloads](https://img.shields.io/github/downloads/goatstudio2025-spec/dia/total?color=22d3ee)](../../releases/latest)
 [![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-8b5cf6.svg)](#download)
 [![Electron 45](https://img.shields.io/badge/Electron-45-47848f.svg)](https://www.electronjs.org/)
-[![Tests: 93 app · 33 MCP](https://img.shields.io/badge/tests-93%20app%20%C2%B7%2033%20MCP-34d399.svg)](#testing)
+[![Tests: 103 app · 33 MCP](https://img.shields.io/badge/tests-103%20app%20%C2%B7%2033%20MCP-34d399.svg)](#testing)
 [![Languages: 8](https://img.shields.io/badge/languages-8-fbbf24.svg)](#languages)
 [![Offline](https://img.shields.io/badge/works-offline-fb7185.svg)](#)
 
@@ -43,23 +43,23 @@ Windows 10/11 x64:
 - Add blocks from the toolbar, double-click the canvas, or edit text inline. Drag, resize, snap to grid, marquee-select (**Shift + drag**), multi-select (**Shift + click**), duplicate (**Ctrl+D**), delete (**Delete**).
 - Connect blocks by dragging the blue port; choose curve / straight / elbow lines, arrow ends, solid / dashed / dotted strokes, labels, animated flowing dots and explicit connection ports.
 - Pan with empty space or middle mouse button, zoom with the wheel or **Ctrl += / Ctrl -**, fit everything with **Ctrl + 0**.
-- Auto-arrange blocks by level, custom canvas background and two-color gradient, dot grid, snap step, default style for new links.
+- Auto-arrange blocks by level, fixed dotted grid, snap to a fixed 10 px grid, default style for new links.
 - Per-block styling: fill, gradient, stroke, text color and size, bold, corner radius, shadow, opacity, size.
 
 ### Chart mode
 
 - 7 chart types: columns, horizontal bars, line, area, pie, donut, radar.
 - Categories and series edited in the side panel; colors follow the active palette unless overridden.
-- Options: title and subtitle, grid, legend, value / percentage labels, smooth lines, stacked bars/areas, donut thickness, axis ticks, bar corner radius, line width, points.
-- **Series difference (Δ)** for bar charts: a 50% translucent stripe with rounded corners spans from the lower bar to the higher one, with the plain difference number (no sign, no badge) on the stripe and the lower bar's value moved inside its bar.
+- Options: title and subtitle, smooth lines, donut thickness, bar corner radius, line width, points. Grid, legend and value / percentage labels are always on; axis ticks are calculated automatically.
+- **Series difference (Δ)** for bar charts — always shown and not switchable off: a 50% translucent stripe with rounded corners chains the differences from the first series to the next, then to each following series up to the last, all along the same stripe with plain difference numbers (no signs, no badges).
 - **On-chart series switcher** for pie and donut: buttons right on the canvas (dropdown for 5+ series); the selected series is labelled in the donut center.
 - Click legend items to hide/show series; hover for smart tooltips; replay animations from the toolbar.
 
 ### History & diff
 
-- Up to 150 document snapshots with timestamps, mode and summary.
-- Click any version to see a grouped diff of what was added (`+`), removed (`−`) or changed (`~`): blocks, links, text, colors, ports, labels, series, values, chart options, theme, palette, font.
-- Restore any version with one click; redo forward afterwards.
+- A version is saved only when you save the document (**Ctrl+S**); ordinary edits stay in the undo/redo stack without creating versions.
+- Up to 150 saved versions with timestamps, mode and summary; click any version to see a grouped diff with the current document: blocks, links, text, colors, ports, labels, series, values and chart options.
+- Restore any saved version with one click; **Ctrl+Z** undoes the restore.
 
 ### JSON editor
 
@@ -82,7 +82,9 @@ Pick the language from the globe button in the header.
 
 ### Presentation & export
 
-- **Settings window** (`Ctrl+,` or the gear button): interface style, theme, palette, diagram and UI fonts, animations and sounds live in a dedicated modal — not in the properties panel.
+- **Settings window** (`Ctrl+,` or the gear button): interface style, theme, palette, diagram and UI fonts, animations and sounds live in a dedicated modal — not in the properties panel. Appearance is global and stays the same when switching templates or projects.
+- **First launch:** English by default, then a language chooser opens Settings; press Done to enter the editor.
+- **Scalable workspace:** drag the divider (or Ctrl + wheel over the sidebar) to resize the properties panel; zoom the chart with the wheel and zoom buttons, and the flowchart with the wheel, buttons or Ctrl +/-.
 - **Three interface styles**: Glass (soft translucent panels), Minimal (clean flat surfaces) and Neon (bright outlines and glow), each working in dark and light themes.
 - **Interface sounds**: short, soft Web Audio feedback on button clicks, block drags, drops and connections — synthesized locally, no audio files or network; two sound themes, volume and an on/off switch.
 - **Zen mode** (`F5` or header button) hides every panel and gives the diagram the whole window; `Esc` exits.
@@ -167,7 +169,7 @@ Dia/
 │  ├─ install.mjs        installs server entry + skill into agent config
 │  └─ smoke-test.mjs     33 MCP checks (npm run test:mcp)
 ├─ skill/dia/   agent skill + JSON format reference
-├─ dev-test.js           93 app checks (npm test)
+├─ dev-test.js           103 app checks (npm test)
 ├─ dev-shots.js          screenshot generator (npm run shots)
 ├─ screenshots/          product screenshots
 ├─ docs/index.html       landing page for GitHub Pages
@@ -188,7 +190,7 @@ Requirements: Node.js 20+ (tested on 22), npm, Windows 10/11 for packaging.
 ```bash
 npm install          # install Electron + electron-builder
 npm start            # run the app from source
-npm test             # 93 app checks in a real Electron window
+npm test             # 103 app checks in a real Electron window
 npm run test:mcp     # 33 MCP server checks via SDK client
 npm run shots        # regenerate screenshots/
 npm run install:mcp  # install MCP server + skill into your agent config

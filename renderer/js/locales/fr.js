@@ -395,4 +395,12 @@ window.I18N_LOCALES.fr = {
   'Тёплые низкие ноты': 'Notes chaudes et graves',
   'Стеклянные': 'Cristallins',
   'Лёгкий звонкий отклик': 'Réponse légère et claire',
+
+  'Выберите язык': 'Choisir la langue',
+  'Потом откроются настройки': 'Les paramètres s’ouvriront ensuite',
+  'Ширина панели': 'Largeur du panneau',
+  'Сохранено версий: {n}': 'Versions enregistrées : {n}',
+  'Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.': 'Aucune version pour l’instant. Cliquez sur « Enregistrer » pour créer la première.',
+  'Версия №{a} → текущая': 'Version n° {a} → actuelle',
+  'Столбцы: три ряда данных': 'Colonnes : trois séries de données',
 };

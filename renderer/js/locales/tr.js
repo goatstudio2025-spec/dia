@@ -371,4 +371,12 @@ window.I18N_LOCALES.tr = {
   'Тёплые низкие ноты': 'Sıcak düşük notalar',
   'Стеклянные': 'Camsı',
   'Лёгкий звонкий отклик': 'Hafif ve net tepki',
+
+  'Выберите язык': 'Dil seçin',
+  'Потом откроются настройки': 'Ardından ayarlar açılacak',
+  'Ширина панели': 'Panel genişliği',
+  'Сохранено версий: {n}': 'Kayıtlı sürümler: {n}',
+  'Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.': 'Henüz sürüm yok. İlk sürümü oluşturmak için «Kaydet» düğmesine basın.',
+  'Версия №{a} → текущая': 'Sürüm #{a} → güncel',
+  'Столбцы: три ряда данных': 'Sütunlar: üç veri serisi',
 };

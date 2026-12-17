@@ -419,4 +419,12 @@ window.I18N_LOCALES.en = {
   'Тёплые низкие ноты': 'Warm low notes',
   'Стеклянные': 'Glassy',
   'Лёгкий звонкий отклик': 'Light, ringing response',
+
+  'Выберите язык': 'Choose language',
+  'Потом откроются настройки': 'Settings will open next',
+  'Ширина панели': 'Panel width',
+  'Сохранено версий: {n}': 'Saved versions: {n}',
+  'Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.': 'No versions yet. Press “Save” to create the first version.',
+  'Версия №{a} → текущая': 'Version #{a} → current',
+  'Столбцы: три ряда данных': 'Columns: three data series',
 };

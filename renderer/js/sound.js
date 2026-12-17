@@ -8,6 +8,7 @@
     played: 0,
     last: '',
     failed: false,
+    outputGain: 0,
   };
 
   function ensureCtx() {
@@ -57,11 +58,14 @@
     const ctx = ensureCtx();
     if (!ctx) return false;
     const vol = Math.max(0, Math.min(1, Number(state.volume)));
+    const QUIET = 0.2;
+    state.outputGain = 0.85 * QUIET * vol;
     if (vol <= 0.001) return true;
     try {
       const t = ctx.currentTime + 0.008;
       const master = ctx.createGain();
-      master.gain.value = 0.85 * vol;
+      // Общий уровень звуков интерфейса в 5 раз тише исходной калибровки.
+      master.gain.value = state.outputGain;
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       lp.frequency.value = state.theme === 'glass' ? 5200 : 3600;
@@ -123,7 +127,7 @@
     configure,
     play,
     getState() {
-      return { enabled: state.enabled, volume: state.volume, theme: state.theme, played: state.played, last: state.last, failed: state.failed, hasCtx: !!state.ctx };
+      return { enabled: state.enabled, volume: state.volume, theme: state.theme, played: state.played, last: state.last, failed: state.failed, hasCtx: !!state.ctx, outputGain: state.outputGain };
     },
     resetCount() { state.played = 0; state.last = ''; },
   };
