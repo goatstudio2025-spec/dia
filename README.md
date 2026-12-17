@@ -7,7 +7,7 @@
 [![Downloads](https://img.shields.io/github/downloads/goatstudio2025-spec/dia/total?color=22d3ee)](../../releases/latest)
 [![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-8b5cf6.svg)](#download)
 [![Electron 45](https://img.shields.io/badge/Electron-45-47848f.svg)](https://www.electronjs.org/)
-[![Tests: 105 app · 33 MCP](https://img.shields.io/badge/tests-105%20app%20%C2%B7%2033%20MCP-34d399.svg)](#testing)
+[![Tests: 106 app · 33 MCP](https://img.shields.io/badge/tests-106%20app%20%C2%B7%2033%20MCP-34d399.svg)](#testing)
 [![Languages: 8](https://img.shields.io/badge/languages-8-fbbf24.svg)](#languages)
 [![Offline](https://img.shields.io/badge/works-offline-fb7185.svg)](#)
 
@@ -169,7 +169,7 @@ Dia/
 │  ├─ install.mjs        installs server entry + skill into agent config
 │  └─ smoke-test.mjs     33 MCP checks (npm run test:mcp)
 ├─ skill/dia/   agent skill + JSON format reference
-├─ dev-test.js           105 app checks (npm test)
+├─ dev-test.js           106 app checks (npm test)
 ├─ dev-shots.js          screenshot generator (npm run shots)
 ├─ screenshots/          product screenshots
 ├─ docs/index.html       landing page for GitHub Pages
@@ -190,7 +190,7 @@ Requirements: Node.js 20+ (tested on 22), npm, Windows 10/11 for packaging.
 ```bash
 npm install          # install Electron + electron-builder
 npm start            # run the app from source
-npm test             # 105 app checks in a real Electron window
+npm test             # 106 app checks in a real Electron window
 npm run test:mcp     # 33 MCP server checks via SDK client
 npm run shots        # regenerate screenshots/
 npm run install:mcp  # install MCP server + skill into your agent config

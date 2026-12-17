@@ -53,8 +53,6 @@ window.I18N_LOCALES.tr = {
   'Формат': 'Biçimlendir',
   'Блоков: {n} · Связей: {m}': 'Bloklar: {n} · Bağlantılar: {m}',
   'Категорий: {n} · Рядов: {m}': 'Kategoriler: {n} · Seriler: {m}',
-  'Двойной клик — новый блок · тяните за синюю точку — связь · колесо мыши — масштаб · Shift+протяжка — рамка выделения': 'Çift tık: yeni blok · mavi noktayı sürükle: bağlantı · tekerlek: yakınlaştırma · Shift+sürükle: çerçeve seçimi',
-  'Клик по легенде скрывает ряд · наведите на элемент диаграммы для подсказки': 'Göstergede tıklamak seriyi gizler · ayrıntı için grafik öğesinin üzerine gelin',
   'Вставьте свой JSON и нажмите «Применить». Подходят <b>схемы</b> <code>{ "nodes": [...], "edges": [...] }</code> и <b>графики</b> <code>{ "type": "bar", "labels": [...], "series": [...] }</code> — в том числе формата Chart.js с <code>datasets</code>.': 'JSON yapıştırıp «Uygula»ya basın. <b>Diyagramlar</b> <code>{ "nodes": [...], "edges": [...] }</code> ve <b>grafikler</b> <code>{ "type": "bar", "labels": [...], "series": [...] }</code> desteklenir; Chart.js <code>datasets</code> biçimi de dahil.',
   'Пример схемы': 'Diyagram örneği',
   'Пример графика': 'Grafik örneği',

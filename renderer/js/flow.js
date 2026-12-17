@@ -108,7 +108,11 @@
       this.editingId = null;
       this.nodeEls = new Map();
       this.edgeEls = new Map();
+      this.edgeLabelEls = new Map();
+      this._nodeGeos = new Map();
       this.nodeMap = new Map();
+      this._moveRaf = 0;
+      this._pendingMove = null;
       this.theme = 'dark';
       this.fontCss = DEFAULT_FONT;
       this._entranceActive = false;
@@ -291,6 +295,7 @@
       const c = this.colors;
       this.edgesLayer.innerHTML = '';
       this.edgeEls = new Map();
+      this.edgeLabelEls = new Map();
       const speed = doc.settings.speed || 900;
       flow.edges.forEach((edge, idx) => {
         const from = this.nodeMap.get(edge.from), to = this.nodeMap.get(edge.to);
@@ -350,6 +355,7 @@
             'font-weight': 600, 'font-family': this.fontCss || DEFAULT_FONT, fill: c.labelText, text: edge.label,
           }));
           this.edgesLayer.appendChild(lg);
+          this.edgeLabelEls.set(edge.id, lg);
           if (this._entranceActive) {
             const k = clamp((this._animSpeed || 900) / 900, 0.55, 2.2);
             try {
@@ -458,6 +464,7 @@
       const palette = this.palette || Schema.PALETTES.aurora;
       this.nodesLayer.innerHTML = '';
       this.nodeEls = new Map();
+      this._nodeGeos = new Map();
       flow.nodes.forEach((node, i) => {
         const g = svg('g', {
           class: 'node' + (this.isNodeSelected(node.id) ? ' selected' : '') + (this.editingId === node.id ? ' editing' : ''),
@@ -470,6 +477,7 @@
         g.appendChild(inner);
         this.nodesLayer.appendChild(g);
         this.nodeEls.set(node.id, g);
+        this._nodeGeos.set(node.id, { x: node.x, y: node.y, w: node.w, h: node.h });
         if (animate && doc.settings.animate !== false) {
           const k = clamp((doc.settings.speed || 900) / 900, 0.55, 2.2);
           try {
@@ -492,14 +500,43 @@
       const node = doc.flow.nodes[idx];
       const g = this.nodeEls.get(id);
       if (!g) return;
+      const prev = this._nodeGeos.get(id);
+      const geoChanged = !prev || prev.x !== node.x || prev.y !== node.y || prev.w !== node.w || prev.h !== node.h;
+      this._nodeGeos.set(id, { x: node.x, y: node.y, w: node.w, h: node.h });
       g.setAttribute('transform', `translate(${round(node.x)} ${round(node.y)})`);
       g.setAttribute('opacity', node.opacity);
       const inner = g.querySelector('.node-inner');
       const wasEditing = g.classList.contains('editing');
       inner.innerHTML = this._nodeInnerSVG(node, idx, this.palette || Schema.PALETTES.aurora);
       if (wasEditing) g.classList.add('editing');
-      this._renderEdges(doc);
+      // Перестраиваем только связи, привязанные к изменённому блоку,
+      // и только если изменилась геометрия (текст/цвет связи не затрагивают).
+      if (geoChanged) this._updateEdgesForNodes(new Set([id]));
       this._renderOverlay();
+    }
+
+    /** Точечное обновление путей связей, привязанных к указанным блокам. */
+    _updateEdgesForNodes(ids) {
+      const doc = this.getDoc();
+      if (!doc || !doc.flow) return;
+      doc.flow.edges.forEach((edge) => {
+        if (!ids.has(edge.from) && !ids.has(edge.to)) return;
+        const from = this.nodeMap.get(edge.from), to = this.nodeMap.get(edge.to);
+        const g = this.edgeEls.get(edge.id);
+        if (!from || !to || !g) return;
+        const geo = this._edgeGeometry(from, to, edge);
+        const hit = g.querySelector('.edge-hit'); if (hit) hit.setAttribute('d', geo.d);
+        const line = g.querySelector('.edge-line'); if (line) line.setAttribute('d', geo.d);
+        const runner = g.querySelector('.edge-runner'); if (runner) runner.setAttribute('d', geo.d);
+        const lg = this.edgeLabelEls.get(edge.id);
+        if (lg && line) {
+          try {
+            const len = line.getTotalLength();
+            const pt = line.getPointAtLength(len / 2);
+            lg.setAttribute('transform', `translate(${round(pt.x)} ${round(pt.y)})`);
+          } catch (e) { /* ignore */ }
+        }
+      });
     }
 
     _renderOverlay() {
@@ -912,6 +949,25 @@
     }
 
     _onMove(evt) {
+      if (!this.drag) return;
+      this._pendingMove = evt;
+      if (this._moveRaf) return;
+      this._moveRaf = requestAnimationFrame(() => {
+        this._moveRaf = 0;
+        const e = this._pendingMove;
+        this._pendingMove = null;
+        if (e && this.drag) this._processMove(e);
+      });
+    }
+
+    _flushMove() {
+      if (this._moveRaf) { cancelAnimationFrame(this._moveRaf); this._moveRaf = 0; }
+      const e = this._pendingMove;
+      this._pendingMove = null;
+      if (e && this.drag) this._processMove(e);
+    }
+
+    _processMove(evt) {
       const d = this.drag;
       if (!d) return;
       const doc = this.getDoc();
@@ -941,7 +997,7 @@
           const g = this.nodeEls.get(sid);
           if (g) g.setAttribute('transform', `translate(${n.x} ${n.y})`);
         }
-        this._renderEdges(doc);
+        this._updateEdgesForNodes(new Set(d.starts.keys()));
         this._renderOverlay();
         if (this.on.live) this.on.live();
         return;
@@ -998,6 +1054,7 @@
     _onUp(evt) {
       const d = this.drag;
       if (!d) return;
+      this._flushMove();
       this.drag = null;
       const doc = this.getDoc();
       const flow = doc.flow;

@@ -144,7 +144,11 @@
 
     _applyView() {
       const v = this.view;
-      this.host.style.transform = `translate(${round(v.x, 2)}px, ${round(v.y, 2)}px) scale(${round(v.k, 4)})`;
+      const t = `translate(${round(v.x, 2)}px, ${round(v.y, 2)}px) scale(${round(v.k, 4)})`;
+      if (t !== this._viewT) {
+        this._viewT = t;
+        this.host.style.transform = t;
+      }
       if (this.on.zoom) this.on.zoom(v.k);
     }
 
@@ -205,6 +209,7 @@
       el.addEventListener('pointerleave', () => this.hideTip());
     }
     _showTip(info, e) {
+      this._tipRect = this.container.getBoundingClientRect();
       this.tipEl.innerHTML = '';
       const dot = el('span', { class: 'chart-tip-dot' });
       dot.style.background = info.color || '#8b5cf6';
@@ -217,11 +222,11 @@
       if (e) this._moveTip(e);
     }
     _moveTip(e) {
-      const r = this.container.getBoundingClientRect();
+      const r = this._tipRect || (this._tipRect = this.container.getBoundingClientRect());
       this.tipEl.style.left = (e.clientX - r.left) + 'px';
       this.tipEl.style.top = (e.clientY - r.top) + 'px';
     }
-    hideTip() { this.tipEl.classList.remove('show'); }
+    hideTip() { this.tipEl.classList.remove('show'); this._tipRect = null; }
 
     /* ---------------- Сборка SVG ---------------- */
 
@@ -280,7 +285,7 @@
         return root;
       }
       if (!visible.length) {
-        this._drawEmpty(root, C, opts, T('Все ряды скрыты'), T('Нажмите на подпись ряда в легенде, чтобы показать его снова'));
+        this._drawEmpty(root, C, opts, T('Все ряды скрыты'), '');
         return root;
       }
 
@@ -306,7 +311,8 @@
         fill: 'none', stroke: C.muted, 'stroke-width': 4, 'stroke-linecap': 'round',
       }));
       g.appendChild(svg('text', { x: 500, y: 356, 'text-anchor': 'middle', 'font-size': 19, 'font-weight': 600, fill: C.text, text: titleText || T('Пока нет данных') }));
-      g.appendChild(svg('text', { x: 500, y: 384, 'text-anchor': 'middle', 'font-size': 13.5, fill: C.muted, text: hintText || T('Добавьте ряды в панели справа или вставьте JSON') }));
+      const sub = hintText === undefined ? T('Добавьте ряды в панели справа или вставьте JSON') : hintText;
+      if (sub) g.appendChild(svg('text', { x: 500, y: 384, 'text-anchor': 'middle', 'font-size': 13.5, fill: C.muted, text: sub }));
       root.appendChild(g);
     }
 

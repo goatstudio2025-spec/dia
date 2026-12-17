@@ -53,8 +53,6 @@ window.I18N_LOCALES.pt = {
   'Формат': 'Formatar',
   'Блоков: {n} · Связей: {m}': 'Blocos: {n} · Conexões: {m}',
   'Категорий: {n} · Рядов: {m}': 'Categorias: {n} · Séries: {m}',
-  'Двойной клик — новый блок · тяните за синюю точку — связь · колесо мыши — масштаб · Shift+протяжка — рамка выделения': 'Clique duplo: novo bloco · arraste o ponto azul para conectar · roda: zoom · Shift+arrastar: seleção em área',
-  'Клик по легенде скрывает ряд · наведите на элемент диаграммы для подсказки': 'Clique na legenda para ocultar uma série · passe o mouse no gráfico para detalhes',
   'Вставьте свой JSON и нажмите «Применить». Подходят <b>схемы</b> <code>{ "nodes": [...], "edges": [...] }</code> и <b>графики</b> <code>{ "type": "bar", "labels": [...], "series": [...] }</code> — в том числе формата Chart.js с <code>datasets</code>.': 'Cole seu JSON e clique em «Aplicar». Funciona com <b>diagramas</b> <code>{ "nodes": [...], "edges": [...] }</code> e <b>gráficos</b> <code>{ "type": "bar", "labels": [...], "series": [...] }</code>, incluindo o formato Chart.js com <code>datasets</code>.',
   'Пример схемы': 'Exemplo de diagrama',
   'Пример графика': 'Exemplo de gráfico',

@@ -23,6 +23,7 @@ First public release of **Dia** (Russian: **Диа**).
 
 - Appearance (theme, palette, diagram/UI fonts, animations, sounds) is now global in Settings and no longer tied to templates or projects.
 - First launch shows a welcome greeting and language chooser (English selected by default); the language must be confirmed with **Continue**, then Settings opens and **Done** returns to the editor.
+- Desktop shortcut is now named **Dia** (matching the app name).
 - Animation replay buttons were removed from both toolbars and Settings; animation on/off and speed remain in Settings.
 - Flowchart canvas: custom background removed; dotted grid, snap-to-grid and 10 px step are fixed. Properties panel no longer shows hints, shortcut lists or settings links.
 - Charts: stacked mode removed; grid, legend, value/percentage labels and series difference are always on and cannot be disabled; axis ticks are calculated automatically; bar corner radius stays configurable.
@@ -32,7 +33,6 @@ First public release of **Dia** (Russian: **Диа**).
 - Interface sounds are five times quieter; performance improved (CSS containment, global preference application without rerendering, no dead property code).
 - Rebranded to **Dia** / **Диа**: window, shortcuts, installers, tool namespace (`mcp__dia__*`), skill folder, repository and docs.
 - New app icon: the branching-block mark now spells **d · i · a**, one large lowercase letter cut out of each block.
-- `npm run install:mcp` removes the legacy `dia` entry and skill folder automatically.
 - English is the default README language; Russian is available in `README.ru.md`.
 
 ### Fixed
@@ -42,6 +42,9 @@ First public release of **Dia** (Russian: **Диа**).
 - Exported SVG no longer keeps unfinished edge animation state.
 - Window resizing no longer makes chart/properties text overlap panels (safe top inset, wrapping and containment).
 - Zen/fullscreen mode can always be exited: a floating **Exit** button is shown, and Esc now works even when an input or text area has focus.
+- Status-bar instructional hints (legend clicks, chart hover) were removed.
+- Bar corner radius moved from Properties to the Settings window and now applies globally (templates and JSON cannot override it).
+- Performance: batched pointer moves with requestAnimationFrame, partial edge updates instead of full edge rebuilds, cached theme/series-switch DOM updates, lazy JSON/Properties rendering, lighter backdrop blur.
 - Templates popover painting under the chart canvas; equal template columns with no horizontal overflow.
 - Chart series difference label rendered as plain text (no signs, outline or pill); pie/donut switcher lives on the chart canvas.
 - CI test accepts compact Windows runner screens.

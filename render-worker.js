@@ -60,6 +60,8 @@ async function renderOne(job) {
     D.setPref('diagramFont', typeof st.font === 'string' && window.Schema && Schema.FONTS[st.font] ? st.font : 'system');
     D.setPref('animate', st.animate !== false);
     D.setPref('speed', Number.isFinite(Number(st.speed)) ? Math.max(200, Math.min(2400, Number(st.speed))) : 900);
+    const brRaw = docInput && docInput.chart && docInput.chart.options ? docInput.chart.options.barRadius : undefined;
+    D.setPref('barRadius', Number.isFinite(Number(brRaw)) ? Math.max(0, Math.min(24, Math.round(Number(brRaw)))) : 7);
     const applied = D.applyParsed(docInput, {});
     if (applied === false) throw new Error('Документ не прошёл проверку');
     const current = D.getDoc();

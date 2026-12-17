@@ -626,19 +626,42 @@ app.whenReady().then(async () => {
 
     const chartOptTests = await js(async () => {
       const D = window.__diag;
-      D.applyParsed({ type: 'bar', title: 'Опции', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'Ряд', values: [5, 9, 7, 12] }], options: { ticks: 8, barRadius: 0, showGrid: false, showLegend: false, showValues: false, stacked: true } }, {});
+      D.setPref('barRadius', 0);
+      D.applyParsed({ type: 'bar', title: 'Опции', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'Ряд', values: [5, 9, 7, 12] }], options: { ticks: 8, barRadius: 99, showGrid: false, showLegend: false, showValues: false, stacked: true } }, {});
       await new Promise((r) => setTimeout(r, 1200));
       const docA = D.getDoc();
+      const barRadiusA = docA.chart.options.barRadius;
+      const optsA = Object.assign({}, docA.chart.options);
       const ticks8 = document.querySelectorAll('#chartStage .chart-grid text').length;
       const gridLines = document.querySelectorAll('#chartStage .chart-grid line').length;
       const legendItems = document.querySelectorAll('#chartStage .chart-legend .legend-item').length;
       const barValues = document.querySelectorAll('#chartStage .bar-value').length;
       const barD0 = document.querySelector('#chartStage .bar-shape') ? document.querySelector('#chartStage .bar-shape').getAttribute('d') : '';
-      D.applyParsed({ type: 'bar', title: 'Опции', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'Ряд', values: [5, 9, 7, 12] }], options: { ticks: 3, barRadius: 16 } }, {});
+      D.setPref('barRadius', 16);
+      D.applyParsed({ type: 'bar', title: 'Опции', labels: ['A', 'B', 'C', 'D'], series: [{ name: 'Ряд', values: [5, 9, 7, 12] }], options: { ticks: 3, barRadius: 3 } }, {});
       await new Promise((r) => setTimeout(r, 1200));
       const docB = D.getDoc();
+      const barRadiusB = docB.chart.options.barRadius;
       const ticks3 = document.querySelectorAll('#chartStage .chart-grid text').length;
       const barD16 = document.querySelector('#chartStage .bar-shape') ? document.querySelector('#chartStage .bar-shape').getAttribute('d') : '';
+      D.openSettings();
+      await new Promise((r) => setTimeout(r, 350));
+      const barField = Array.from(document.querySelectorAll('#settingsBody .field')).find((f) => {
+        const l = f.querySelector('.field-label');
+        return l && /Скругление столбцов/.test(l.textContent);
+      });
+      const barInput = barField ? barField.querySelector('input[type=range]') : null;
+      const settingsHasRadius = !!barInput;
+      let settingsApplied = false;
+      if (barInput) {
+        barInput.value = '9';
+        barInput.dispatchEvent(new Event('input', { bubbles: true }));
+        barInput.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 240));
+        settingsApplied = D.getPrefs().barRadius === 9 && D.getDoc().chart.options.barRadius === 9;
+      }
+      D.closeSettings();
+      D.setPref('barRadius', 7);
       D.applyParsed({ type: 'line', labels: ['A', 'B', 'C'], series: [{ name: 'Л', values: [2, 5, 3] }], options: { lineWidth: 6, showPoints: true, showValues: false, showLegend: false, showGrid: false } }, {});
       await new Promise((r) => setTimeout(r, 1600));
       const lineEl = document.querySelector('#chartStage .line-path');
@@ -651,15 +674,16 @@ app.whenReady().then(async () => {
       D.applyParsed({ type: 'line', labels: ['A', 'B', 'C'], series: [{ name: 'Л', values: [2, 5, 3] }], options: { lineWidth: 6, showPoints: false } }, {});
       await new Promise((r) => setTimeout(r, 1600));
       const dotsOff = document.querySelectorAll('#chartStage .line-points circle').length;
-      const optsA = docA.chart.options;
       return {
         hasTicks: Object.prototype.hasOwnProperty.call(optsA, 'ticks'), hasStacked: Object.prototype.hasOwnProperty.call(optsA, 'stacked'),
-        optsA, barRadius: optsA.barRadius, barRadiusB: docB.chart.options.barRadius,
+        optsA, barRadius: barRadiusA, barRadiusB,
+        jsonIgnored: barRadiusA === 0 && barRadiusB === 16,
+        settingsHasRadius, settingsApplied,
         ticks8, ticks3, autoTicks: ticks8 === ticks3, gridLines, legendItems, barValues,
         roundingChanges: barD0 !== barD16, lineW, dots, dotsOff, dash, lineValues, lineLegend, lineGrid,
       };
     });
-    check('график: деления оси считаются автоматически, скругление столбцов задаётся из свойств', !chartOptTests.hasTicks && chartOptTests.autoTicks && chartOptTests.ticks8 >= 4 && chartOptTests.ticks8 <= 8 && chartOptTests.barRadius === 0 && chartOptTests.barRadiusB === 16 && chartOptTests.roundingChanges, chartOptTests);
+    check('график: деления оси считаются автоматически, скругление столбцов задаётся в настройках и глобально', !chartOptTests.hasTicks && chartOptTests.autoTicks && chartOptTests.ticks8 >= 4 && chartOptTests.ticks8 <= 8 && chartOptTests.barRadius === 0 && chartOptTests.barRadiusB === 16 && chartOptTests.jsonIgnored && chartOptTests.settingsHasRadius && chartOptTests.settingsApplied && chartOptTests.roundingChanges, chartOptTests);
     check('график: сетка, легенда и значения всегда включены и не отключаются опциями', chartOptTests.optsA.showGrid === true && chartOptTests.optsA.showLegend === true && chartOptTests.optsA.showValues === true && chartOptTests.optsA.showDiff === true && !chartOptTests.hasStacked && chartOptTests.gridLines > 0 && chartOptTests.legendItems === 1 && chartOptTests.barValues === 4 && chartOptTests.lineValues === 3 && chartOptTests.lineLegend === 1 && chartOptTests.lineGrid > 0, chartOptTests);
     check('график: толщина линий, точки и очистка анимационного штриха', chartOptTests.lineW === '6' && chartOptTests.dots === 3 && chartOptTests.dotsOff === 0 && chartOptTests.dash === '', chartOptTests);
 
@@ -777,7 +801,7 @@ app.whenReady().then(async () => {
       const pt = props.innerText;
       const forbidden = ['Сетка', 'Легенда', 'Значения на элементах', 'Проценты на секторах', 'Накопительные', 'Показывать разницу', 'Деления оси', 'Подсказки', 'Открыть настройки'];
       const forbiddenFound = forbidden.filter((t) => pt.includes(t));
-      const hasRadius = Array.from(props.querySelectorAll('.field-label')).some((e) => /Скругление столбцов/.test(e.textContent));
+      const propsHasRadius = Array.from(props.querySelectorAll('.field-label')).some((e) => /Скругление столбцов/.test(e.textContent));
       const hintCount = props.querySelectorAll('.hint').length;
       const aSegs = diffs.filter((d) => d.i === '0');
       const sameStripe = aSegs.length === 2 && Math.abs(aSegs[0].x - aSegs[1].x) < 0.01 && Math.abs(aSegs[0].w - aSegs[1].w) < 0.01;
@@ -789,10 +813,10 @@ app.whenReady().then(async () => {
           }
         } catch (e) { /* ignore */ }
       }
-      return { gridLines, gridTexts, legendItems, values, diffs, labels, opts, forbiddenFound, hasRadius, hintCount, sameStripe, transformHoverRules };
+      return { gridLines, gridTexts, legendItems, values, diffs, labels, opts, forbiddenFound, propsHasRadius, hintCount, sameStripe, transformHoverRules };
     });
     check('разница цепочкой: от ряда к следующему и так до последнего, на одной полоске', chainDiffTests.diffs.length === 4 && chainDiffTests.labels.length === 4 && chainDiffTests.labels.map((l) => l.t).join('|') === '5|10|8|8' && chainDiffTests.diffs.some((d) => d.i === '0' && d.from === '0' && d.to === '1' && d.delta === '5') && chainDiffTests.diffs.some((d) => d.i === '0' && d.from === '1' && d.to === '2' && d.delta === '10') && chainDiffTests.sameStripe && chainDiffTests.labels.every((l) => l.weight === '400' && l.stroke === null) && chainDiffTests.diffs.every((d) => d.q === 4), chainDiffTests);
-    check('график: сетка, легенда и значения всегда видны, в свойствах нет тумблеров и подсказок', chainDiffTests.gridLines > 0 && chainDiffTests.gridTexts >= 4 && chainDiffTests.legendItems === 3 && chainDiffTests.values === 6 && chainDiffTests.opts.showGrid === true && chainDiffTests.opts.showLegend === true && chainDiffTests.opts.showValues === true && chainDiffTests.opts.showDiff === true && !Object.prototype.hasOwnProperty.call(chainDiffTests.opts, 'stacked') && chainDiffTests.forbiddenFound.length === 0 && chainDiffTests.hasRadius && chainDiffTests.hintCount === 0, chainDiffTests);
+    check('график: сетка, легенда и значения всегда видны, в свойствах нет тумблеров, подсказок и скругления', chainDiffTests.gridLines > 0 && chainDiffTests.gridTexts >= 4 && chainDiffTests.legendItems === 3 && chainDiffTests.values === 6 && chainDiffTests.opts.showGrid === true && chainDiffTests.opts.showLegend === true && chainDiffTests.opts.showValues === true && chainDiffTests.opts.showDiff === true && !Object.prototype.hasOwnProperty.call(chainDiffTests.opts, 'stacked') && chainDiffTests.forbiddenFound.length === 0 && !chainDiffTests.propsHasRadius && chainDiffTests.hintCount === 0, chainDiffTests);
 
     const legendHoverBefore = await js(() => {
       const item = document.querySelector('#chartStage .chart-legend .legend-item');
@@ -996,10 +1020,13 @@ app.whenReady().then(async () => {
       const noReplayIds = !document.getElementById('btnReplayFlow') && !document.getElementById('btnReplayChart');
       const toolbarTexts = Array.from(document.querySelectorAll('#flowToolbar, #chartToolbar')).map((e) => e.innerText).join(' ');
       const noAnimationBtnText = !/Анимац|Проиграть/.test(toolbarTexts);
-      return { hiddenNormally, visibleInZen, escapedFromInput, clickedExit, noReplayIds, noAnimationBtnText };
+      const noStatusHint = !document.getElementById('statusHint');
+      const noHintText = !/Клик по легенде|наведите на элемент/.test(document.body.innerText);
+      return { hiddenNormally, visibleInZen, escapedFromInput, clickedExit, noReplayIds, noAnimationBtnText, noStatusHint, noHintText };
     });
     check('полноэкранный режим: видимая кнопка выхода и Esc (в том числе из поля ввода) возвращают в редактор', zenExitTests.hiddenNormally && zenExitTests.visibleInZen && zenExitTests.escapedFromInput && zenExitTests.clickedExit, zenExitTests);
     check('кнопка анимации убрана из панелей инструментов', zenExitTests.noReplayIds && zenExitTests.noAnimationBtnText, zenExitTests);
+    check('статусная строка без экранных подсказок', zenExitTests.noStatusHint && zenExitTests.noHintText, zenExitTests);
 
     const histTests = await js(async () => {
       const D = window.__diag;

@@ -15,7 +15,9 @@
   let versions = [];
   let jsonEditor = null;
   let themeKey = '';
-  const ui = { tab: 'props', jsonDirty: false, diffIndex: null };
+  const ui = { tab: 'props', jsonDirty: false, jsonStale: false, propsDirty: false, diffIndex: null };
+  let chartSwitchKey = '';
+  let stageInsetKey = '';
   let onboardLang = 'en';
 
   const PREFS_KEY = 'dia.prefs';
@@ -37,6 +39,7 @@
   const DEFAULT_PREFS = {
     uiStyle: 'glass', uiFont: 'system',
     theme: 'dark', palette: 'aurora', diagramFont: 'system',
+    barRadius: 7,
     animate: true, speed: 900,
     sounds: true, soundVolume: 0.55, soundTheme: 'soft',
     panelWidth: 344,
@@ -121,7 +124,7 @@
     window.__diag = {
       getDoc: () => doc,
       flow, chart,
-      setMode, paint, renderProps, refreshJson, applyParsed, applyJsonEditor,
+      setMode, paint, renderProps: () => renderProps(true), refreshJson, applyParsed, applyJsonEditor,
       undo, redo, setTab,
       renderHistoryPanel, restoreVersion,
       selectVersion: (idx) => { ui.diffIndex = idx; renderHistoryPanel(); },
@@ -182,6 +185,7 @@
         if (raw.theme === 'dark' || raw.theme === 'light') out.theme = raw.theme;
         if (typeof raw.palette === 'string' && Schema.PALETTES[raw.palette]) out.palette = raw.palette;
         if (typeof raw.diagramFont === 'string' && Schema.FONTS[raw.diagramFont]) out.diagramFont = raw.diagramFont;
+        if (typeof raw.barRadius === 'number' && isFinite(raw.barRadius)) out.barRadius = clamp(Math.round(raw.barRadius), 0, 24);
         if (typeof raw.animate === 'boolean') out.animate = raw.animate;
         if (typeof raw.speed === 'number' && isFinite(raw.speed)) out.speed = clamp(raw.speed, 200, 2400);
         if (typeof raw.sounds === 'boolean') out.sounds = raw.sounds;
@@ -214,6 +218,9 @@
     d.settings.font = prefs.diagramFont;
     d.settings.animate = prefs.animate !== false;
     d.settings.speed = prefs.speed || 900;
+    d.settings.barRadius = prefs.barRadius;
+    // Скругление столбцов — глобальная настройка оформления, как тема и палитра.
+    if (d.chart && d.chart.options) d.chart.options.barRadius = prefs.barRadius;
   }
 
   function applyPanelWidth() {
@@ -248,6 +255,7 @@
     if (key === 'theme' && val !== 'dark' && val !== 'light') return;
     if (key === 'palette' && !Schema.PALETTES[val]) return;
     if (key === 'diagramFont' && !Schema.FONTS[val]) return;
+    if (key === 'barRadius') val = clamp(Math.round(Number.isFinite(Number(val)) ? Number(val) : 7), 0, 24);
     if (key === 'animate') val = !!val;
     if (key === 'speed') val = clamp(Number(val) || 900, 200, 2400);
     if (key === 'panelWidth') val = clamp(Number(val) || 344, 260, 620);
@@ -264,8 +272,8 @@
       setPref._t = setTimeout(() => html.classList.remove('theme-transition'), 480);
     }
     savePrefs();
-    if (doc && ['theme', 'palette', 'diagramFont', 'animate', 'speed'].includes(key)) {
-      if (key === 'theme' || key === 'palette' || key === 'diagramFont') {
+    if (doc && ['theme', 'palette', 'diagramFont', 'barRadius', 'animate', 'speed'].includes(key)) {
+      if (key === 'theme' || key === 'palette' || key === 'diagramFont' || key === 'barRadius') {
         paint(false);
         if (key === 'palette') renderProps();
       }
@@ -415,11 +423,26 @@
       palGrid.appendChild(b);
     });
 
+    const barRadiusControl = rangeField(T('Скругление столбцов'), {
+      min: 0, max: 24, step: 1, value: prefs.barRadius,
+      format: (v) => v + ' px',
+      onInput: (v) => {
+        prefs.barRadius = clamp(Math.round(v), 0, 24);
+        syncDocFromPrefs(doc);
+        if (doc.mode === 'chart') chart.render({ animate: false });
+        refreshJson(false);
+      },
+      onChange: (v) => {
+        prefs.barRadius = clamp(Math.round(v), 0, 24);
+        savePrefs();
+      },
+    });
     const appearance = el('div', { class: 'set-card' },
       el('div', { class: 'set-cols' },
         el('div', {}, el('div', { class: 'set-label', text: T('Тема') }), themeOpts),
         el('div', {}, el('div', { class: 'set-label', text: T('Палитра') }), palGrid)
-      )
+      ),
+      el('div', { class: 'set-block' }, barRadiusControl)
     );
     body.appendChild(settingsSection(T('Оформление'), 'palette', T('Тема и акцент'), appearance));
 
@@ -779,29 +802,37 @@
     syncDocFromPrefs(doc);
     const theme = prefs.theme === 'light' ? 'light' : 'dark';
     const palId = Schema.PALETTES[prefs.palette] ? prefs.palette : 'aurora';
-    const pal = Schema.PALETTES[palId];
-    html.dataset.theme = theme;
-    html.dataset.palette = palId;
-    html.style.setProperty('--accent', pal.a);
-    html.style.setProperty('--accent-2', pal.b);
-    // плавная смена темы/палитры
     const key = theme + '|' + palId;
-    if (themeKey && themeKey !== key) {
-      html.classList.add('theme-transition');
-      clearTimeout(applyTheme._t);
-      applyTheme._t = setTimeout(() => html.classList.remove('theme-transition'), 480);
+    if (themeKey !== key) {
+      const pal = Schema.PALETTES[palId];
+      html.dataset.theme = theme;
+      html.dataset.palette = palId;
+      html.style.setProperty('--accent', pal.a);
+      html.style.setProperty('--accent-2', pal.b);
+      if (themeKey) {
+        html.classList.add('theme-transition');
+        clearTimeout(applyTheme._t);
+        applyTheme._t = setTimeout(() => html.classList.remove('theme-transition'), 480);
+      }
+      themeKey = key;
     }
-    themeKey = key;
     const btn = $('#btnTheme');
-    btn.innerHTML = Icons.get(theme === 'dark' ? 'sun' : 'moon', 18);
-    btn.title = T(theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
+    const icoKey = theme + '|' + I18n.getLang();
+    if (btn && applyTheme._icoKey !== icoKey) {
+      btn.innerHTML = Icons.get(theme === 'dark' ? 'sun' : 'moon', 18);
+      btn.title = T(theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему');
+      applyTheme._icoKey = icoKey;
+    }
   }
 
-  function updateStageInsets() {
+  function updateStageInsets(force) {
     const stage = document.getElementById('chartStage');
     const toolbar = doc && doc.mode === 'chart' ? document.getElementById('chartToolbar') : document.getElementById('flowToolbar');
     const wrap = document.querySelector('.stage-wrap');
     if (!stage || !wrap || !toolbar || toolbar.classList.contains('hidden')) return;
+    const key = (doc ? doc.mode : '') + '|' + window.innerWidth + 'x' + window.innerHeight + '|' + I18n.getLang();
+    if (!force && key === stageInsetKey) return;
+    stageInsetKey = key;
     const wr = wrap.getBoundingClientRect();
     const tr = toolbar.getBoundingClientRect();
     const top = Math.max(64, Math.min(180, Math.round(tr.bottom - wr.top + 12)));
@@ -853,14 +884,11 @@
 
   function updateStatus() {
     const count = $('#statCount');
-    const hint = $('#statusHint');
-    if (doc.mode === 'flow') {
-      count.textContent = T('Блоков: {n} · Связей: {m}', { n: doc.flow.nodes.length, m: doc.flow.edges.length });
-      hint.textContent = T('Двойной клик — новый блок · тяните за синюю точку — связь · колесо мыши — масштаб · Shift+протяжка — рамка выделения');
-    } else {
-      count.textContent = T('Категорий: {n} · Рядов: {m}', { n: doc.chart.labels.length, m: doc.chart.series.length });
-      hint.textContent = T('Клик по легенде скрывает ряд · наведите на элемент диаграммы для подсказки');
-    }
+    if (!count) return;
+    const text = doc.mode === 'flow'
+      ? T('Блоков: {n} · Связей: {m}', { n: doc.flow.nodes.length, m: doc.flow.edges.length })
+      : T('Категорий: {n} · Рядов: {m}', { n: doc.chart.labels.length, m: doc.chart.series.length });
+    if (count.textContent !== text) count.textContent = text;
   }
 
   function updateChartKindButtons() {
@@ -1259,10 +1287,13 @@
     if (!box) return;
     const ch = doc.chart;
     const show = doc.mode === 'chart' && ch && (ch.kind === 'pie' || ch.kind === 'donut') && ch.series.length > 1;
+    const cur = show ? clamp(Math.round(ch.options.seriesIndex || 0), 0, ch.series.length - 1) : 0;
+    const key = show ? doc.mode + '|' + ch.kind + '|' + cur + '|' + I18n.getLang() + '|' + ch.series.map((sr) => sr.name || '').join('\u0001') : 'hidden';
+    if (key === chartSwitchKey) { box.classList.toggle('hidden', !show); return; }
+    chartSwitchKey = key;
     box.classList.toggle('hidden', !show);
     box.innerHTML = '';
     if (!show) return;
-    const cur = clamp(Math.round(ch.options.seriesIndex || 0), 0, ch.series.length - 1);
     const labelOf = (sr, idx) => sr.name || T('Ряд {n}', { n: idx + 1 });
     if (ch.series.length <= 4) {
       const seg = el('div', { class: 'seg seg-sm', role: 'tablist' });
@@ -1327,7 +1358,7 @@
     } else if (tab === 'history') {
       renderHistoryPanel();
     } else {
-      renderProps();
+      renderProps(true);
     }
   }
 
@@ -1346,9 +1377,12 @@
 
   function refreshJson(force) {
     if (ui.jsonDirty && !force) { setJsonChip('dirty'); return; }
+    // Не сериализуем и не трогаем скрытый редактор JSON на каждом изменении.
+    if (!force && ui.tab !== 'json') { ui.jsonStale = true; setJsonChip('ok'); return; }
     if (document.activeElement !== jsonEditor || force) {
       jsonEditor.value = JSON.stringify(doc, null, 2);
       ui.jsonDirty = false;
+      ui.jsonStale = false;
     }
     setJsonChip('ok');
   }
@@ -1520,9 +1554,12 @@
 
   /* ================= Свойства: режим схемы ================= */
 
-  function renderProps() {
+  function renderProps(force) {
     const panel = $('#panelProps');
     if (!panel || !doc) return;
+    // Не перестраиваем скрытую панель свойств: отложим до перехода на вкладку.
+    if (!force && ui.tab !== 'props') { ui.propsDirty = true; return; }
+    ui.propsDirty = false;
     panel.innerHTML = '';
     if (doc.mode === 'chart') buildChartProps(panel);
     else buildFlowProps(panel);
@@ -1903,8 +1940,8 @@
     panel.appendChild(secData);
 
     // Оформление: сетка, легенда, значения и разница всегда включены;
-    // деления оси рассчитываются автоматически. Настраиваются только скругление,
-    // толщина линий/кольца, плавность и точки.
+    // деления оси рассчитываются автоматически. Здесь — толщина линий/кольца,
+    // плавность и точки; скругление столбцов задаётся в настройках приложения.
     const secOpt = section(T('Оформление'), 'sliders');
     const oCard = card();
     const liveOpt = (key, val) => {
@@ -1930,14 +1967,6 @@
         min: 0.5, max: 10, step: 0.5, value: ch.options.lineWidth !== undefined ? ch.options.lineWidth : 3,
         format: (v) => v + ' px',
         onInput: (v) => liveOpt('lineWidth', v),
-        onChange: () => pushHistory(),
-      }));
-    }
-    if (ch.kind === 'bar' || ch.kind === 'hbar') {
-      oCard.appendChild(rangeField(T('Скругление столбцов'), {
-        min: 0, max: 24, step: 1, value: ch.options.barRadius !== undefined ? ch.options.barRadius : 7,
-        format: (v) => v + ' px',
-        onInput: (v) => liveOpt('barRadius', v),
         onChange: () => pushHistory(),
       }));
     }
