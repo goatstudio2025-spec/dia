@@ -408,6 +408,8 @@ app.whenReady().then(async () => {
       const text = document.getElementById('chartEmptyText').textContent;
       const hasCard = !!box.querySelector('.empty-card .empty-ico');
       const svgEmpty = !!document.querySelector('#chartStage .chart-empty');
+      const hasChartBg = !!document.querySelector('#chartStage .chart-bg');
+      const stageBg = getComputedStyle(document.getElementById('chartStage')).backgroundColor;
       const r0 = box.getBoundingClientRect();
       D.chart.zoomBy(1.5, false);
       D.chart.view.x = 120; D.chart.view.y = -40;
@@ -432,9 +434,9 @@ app.whenReady().then(async () => {
       D.applyParsed({ type: 'bar', labels: ['A', 'B'], series: [{ name: '1', values: [1, 2] }, { name: '2', values: [2, 3] }] }, {});
       await new Promise((r) => setTimeout(r, 500));
       const restoredHidden = document.getElementById('chartEmpty').classList.contains('hidden');
-      return { visible, title, text, hasCard, svgEmpty, moved, hostTransform, added, hiddenAfterAdd, barsAfterAdd, hiddenTitle, hiddenVisible, hiddenAdd, restoredHidden };
+      return { visible, title, text, hasCard, svgEmpty, hasChartBg, stageBg, moved, hostTransform, added, hiddenAfterAdd, barsAfterAdd, hiddenTitle, hiddenVisible, hiddenAdd, restoredHidden };
     });
-    check('пустой график: карточка как у схемы закреплена на экране, не двигается при панораме/масштабе и даёт добавить ряд', chartEmptyTests.visible && chartEmptyTests.title === 'Пока нет данных' && /Добавьте ряды/.test(chartEmptyTests.text) && chartEmptyTests.hasCard && !chartEmptyTests.svgEmpty && chartEmptyTests.moved < 0.5 && /scale\(1\.5\)|translate/.test(chartEmptyTests.hostTransform) && chartEmptyTests.added === 1 && chartEmptyTests.hiddenAfterAdd && chartEmptyTests.barsAfterAdd > 0 && chartEmptyTests.hiddenVisible && chartEmptyTests.hiddenTitle === 'Все ряды скрыты' && chartEmptyTests.hiddenAdd && chartEmptyTests.restoredHidden, chartEmptyTests);
+    check('пустой график: карточка как у схемы закреплена на экране, не двигается при панораме/масштабе и даёт добавить ряд', chartEmptyTests.visible && chartEmptyTests.title === 'Пока нет данных' && /Добавьте ряды/.test(chartEmptyTests.text) && chartEmptyTests.hasCard && !chartEmptyTests.svgEmpty && !chartEmptyTests.hasChartBg && chartEmptyTests.stageBg === 'rgba(0, 0, 0, 0)' && chartEmptyTests.moved < 0.5 && /scale\(1\.5\)|translate/.test(chartEmptyTests.hostTransform) && chartEmptyTests.added === 1 && chartEmptyTests.hiddenAfterAdd && chartEmptyTests.barsAfterAdd > 0 && chartEmptyTests.hiddenVisible && chartEmptyTests.hiddenTitle === 'Все ряды скрыты' && chartEmptyTests.hiddenAdd && chartEmptyTests.restoredHidden, chartEmptyTests);
     await clickSel('#chartKinds .chip-btn[data-kind="donut"]');
     await sleep(1000);
     await shot('07-chart-donut-test.png');

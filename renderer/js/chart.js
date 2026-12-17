@@ -252,7 +252,9 @@
       });
       const defs = svg('defs');
       root.appendChild(defs);
-      root.appendChild(svg('rect', { class: 'chart-bg', x: 0, y: 0, width: 1000, height: 620, fill: C.bg }));
+      // В приложении фон графика прозрачный — сквозь него виден общий фон сцены,
+      // как у схемы. Непрозрачная подложка нужна только для экспорта SVG/PNG.
+      if (opts.static) root.appendChild(svg('rect', { class: 'chart-bg', x: 0, y: 0, width: 1000, height: 620, fill: C.bg }));
       host.appendChild(root);
 
       const animate = !!opts.animate && doc.settings.animate !== false;

@@ -449,7 +449,7 @@ button, input, textarea, select { font-family: inherit; }
   inset: 0;
   overflow: hidden;
 }
-.chart-stage { background: var(--chart-bg); }
+.chart-stage { background: transparent; }
 
 /* ---------- Панели над холстом ---------- */
 .stage-toolbar {
