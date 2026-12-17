@@ -383,4 +383,6 @@ window.I18N_LOCALES.pt = {
   'Продолжить': 'Continuar',
   'Выйти': 'Sair',
   'Выйти из полноэкранного режима (Esc)': 'Sair da tela cheia (Esc)',
+
+  'Нет категорий': 'Sem categorias',
 };

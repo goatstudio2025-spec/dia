@@ -113,6 +113,7 @@
       this.nodeMap = new Map();
       this._moveRaf = 0;
       this._pendingMove = null;
+      this._lastRect = null;
       this.theme = 'dark';
       this.fontCss = DEFAULT_FONT;
       this._entranceActive = false;
@@ -785,10 +786,30 @@
     }
     zoomBy(f) { this.zoomTo(this.view.k * f); }
 
+    rememberRect() {
+      const r = this.svg.getBoundingClientRect();
+      this._lastRect = { width: r.width, height: r.height };
+    }
+
+    handleResize() {
+      const r = this.svg.getBoundingClientRect();
+      const prev = this._lastRect;
+      this._lastRect = { width: r.width, height: r.height };
+      if (!prev || !prev.width || !prev.height) return;
+      const dx = (r.width - prev.width) / 2;
+      const dy = (r.height - prev.height) / 2;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      this.view.x += dx;
+      this.view.y += dy;
+      this._applyView();
+      this._renderOverlay();
+    }
+
     fit(animate) {
       const doc = this.getDoc();
       const flow = doc.flow;
       const rect = this.svg.getBoundingClientRect();
+      this._lastRect = { width: rect.width, height: rect.height };
       const cw = rect.width || 900, ch = rect.height || 600;
       if (!flow.nodes.length) {
         this._setView({ x: cw / 2 - 200, y: ch / 2 - 100, k: 1 }, animate);

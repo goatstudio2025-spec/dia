@@ -431,4 +431,6 @@ window.I18N_LOCALES.en = {
   'Продолжить': 'Continue',
   'Выйти': 'Exit',
   'Выйти из полноэкранного режима (Esc)': 'Exit fullscreen mode (Esc)',
+
+  'Нет категорий': 'No categories',
 };

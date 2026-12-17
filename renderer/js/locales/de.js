@@ -407,4 +407,6 @@ window.I18N_LOCALES.de = {
   'Продолжить': 'Weiter',
   'Выйти': 'Beenden',
   'Выйти из полноэкранного режима (Esc)': 'Vollbildmodus beenden (Esc)',
+
+  'Нет категорий': 'Keine Kategorien',
 };

@@ -407,4 +407,6 @@ window.I18N_LOCALES.fr = {
   'Продолжить': 'Continuer',
   'Выйти': 'Quitter',
   'Выйти из полноэкранного режима (Esc)': 'Quitter le plein écran (Esc)',
+
+  'Нет категорий': 'Aucune catégorie',
 };

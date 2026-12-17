@@ -18,6 +18,8 @@
   const ui = { tab: 'props', jsonDirty: false, jsonStale: false, propsDirty: false, diffIndex: null };
   let chartSwitchKey = '';
   let stageInsetKey = '';
+  let preZenView = null;
+  let tabPillRaf = 0;
   let onboardLang = 'en';
 
   const PREFS_KEY = 'dia.prefs';
@@ -102,8 +104,12 @@
     bindPanelResizer();
     window.addEventListener('resize', debounce(() => {
       applyPanelWidth();
-      updateStageInsets();
-      if (doc && doc.mode === 'flow') flow._renderOverlay();
+      updateStageInsets(true);
+      scheduleTabPill();
+      if (doc && doc.mode === 'flow') {
+        if (zen) flow.fit(false);
+        else flow.handleResize();
+      }
     }, 80));
 
     // открытие файла из командной строки / второй копии приложения / MCP
@@ -232,6 +238,7 @@
     const max = Math.max(260, Math.min(620, window.innerWidth - 420));
     const w = clamp(Number(prefs.panelWidth) || 344, 260, max);
     sb.style.width = w + 'px';
+    scheduleTabPill();
   }
 
   function applyPrefs() {
@@ -249,6 +256,7 @@
     html.style.setProperty('--accent-2', pal.b);
     syncDocFromPrefs(doc);
     applyPanelWidth();
+    scheduleTabPill();
   }
 
   function setPref(key, val) {
@@ -494,8 +502,8 @@
       rangeField(T('Скорость'), {
         min: 200, max: 2400, step: 100, value: prefs.speed || 900,
         format: (v) => T('{v} с', { v: (v / 1000).toFixed(1).replace('.', I18n.getLang() === 'en' || I18n.getLang() === 'zh' ? '.' : ',') }),
-        onInput: (v) => { prefs.speed = clamp(v, 200, 2400); syncDocFromPrefs(doc); refreshJson(false); },
-        onChange: (v) => { setPref('speed', v); },
+        onInput: (v) => { setPref('speed', v); },
+        onChange: () => { playSound('tap'); },
       })
     );
     body.appendChild(settingsSection(T('Анимации'), 'play', null, animCard));
@@ -713,8 +721,11 @@
     if (rz) rz.title = T('Ширина панели');
 
     $('#tabPropsBtn').innerHTML = Icons.get('sliders', 15) + `<span>${T('Свойства')}</span>`;
+    $('#tabPropsBtn').title = T('Свойства');
     $('#tabJsonBtn').innerHTML = Icons.get('code', 15) + '<span>JSON</span>';
+    $('#tabJsonBtn').title = 'JSON';
     $('#tabHistoryBtn').innerHTML = Icons.get('history', 15) + `<span>${T('История')}</span>`;
+    $('#tabHistoryBtn').title = T('История');
     $('#btnApplyJson').innerHTML = Icons.get('check', 16) + `<span>${T('Применить')}</span>`;
     $('#btnCopyJson').innerHTML = Icons.get('copy', 15) + `<span>${T('Копировать')}</span>`;
 
@@ -750,6 +761,7 @@
     const hint = $('#jsonHint');
     if (hint) hint.innerHTML = T('Вставьте свой JSON и нажмите «Применить». Подходят <b>схемы</b> <code>{ "nodes": [...], "edges": [...] }</code> и <b>графики</b> <code>{ "type": "bar", "labels": [...], "series": [...] }</code> — в том числе формата Chart.js с <code>datasets</code>.');
     I18n.applyStatic();
+    updateTabPill();
   }
 
   function buildLangPopover() {
@@ -793,7 +805,14 @@
   }
 
   function setZen(on) {
-    zen = !!on;
+    const next = !!on;
+    if (next === zen) return;
+    if (next && doc) {
+      preZenView = doc.mode === 'chart'
+        ? { mode: 'chart', view: Object.assign({}, chart.view) }
+        : { mode: 'flow', view: Object.assign({}, flow.view) };
+    }
+    zen = next;
     document.body.classList.toggle('zen', zen);
     const btn = $('#btnZen');
     if (btn) {
@@ -802,6 +821,53 @@
       btn.setAttribute('aria-label', btn.title);
     }
     if (zen) { closePopovers(); closeSettings(); }
+    // Пересчитываем раскладку синхронно (getBoundingClientRect сразу видит новый размер).
+    updateStageInsets(true);
+    updateTabPill();
+    if (doc) {
+      if (zen) {
+        // В полноэкранном режиме заново вписываем схему/график в полное окно.
+        if (doc.mode === 'flow') flow.fit(false);
+        else chart._setView({ k: chart.view.k, x: 0, y: 0 }, false);
+      } else if (preZenView && preZenView.mode === doc.mode) {
+        const prev = preZenView;
+        preZenView = null;
+        if (doc.mode === 'flow') {
+          flow._setView(prev.view, false);
+          flow.rememberRect();
+        } else chart._setView(prev.view, false);
+      } else if (doc.mode === 'flow') {
+        flow.fit(false);
+      }
+    }
+    requestAnimationFrame(() => {
+      updateStageInsets(true);
+      scheduleTabPill();
+    });
+  }
+
+  /* ================= Позиция подсветки вкладок ================= */
+
+  function updateTabPill() {
+    const tabs = document.getElementById('sidebarTabs');
+    if (!tabs) return;
+    const pill = tabs.querySelector('.tab-pill');
+    const active = tabs.querySelector('.tab-btn.active');
+    if (!pill || !active) return;
+    const tr = tabs.getBoundingClientRect();
+    const br = active.getBoundingClientRect();
+    if (br.width < 1) return;
+    pill.style.left = '0px';
+    pill.style.width = br.width + 'px';
+    pill.style.transform = `translateX(${Math.round((br.left - tr.left - tabs.clientLeft) * 100) / 100}px)`;
+  }
+
+  function scheduleTabPill() {
+    if (tabPillRaf) return;
+    tabPillRaf = requestAnimationFrame(() => {
+      tabPillRaf = 0;
+      updateTabPill();
+    });
   }
 
   /* ================= Отрисовка ================= */
@@ -1385,6 +1451,8 @@
     $('#panelProps').classList.toggle('active', tab === 'props');
     $('#panelJson').classList.toggle('active', tab === 'json');
     $('#panelHistory').classList.toggle('active', tab === 'history');
+    updateTabPill();
+    scheduleTabPill();
     if (tab === 'json') {
       if (!ui.jsonDirty) refreshJson(true);
     } else if (tab === 'history') {
@@ -1924,15 +1992,45 @@
     // Данные
     const secData = section(T('Данные'), 'sliders');
     const dCard = card();
+    const valueGrids = [];
+    const fillValueGrid = (wrap, series) => {
+      wrap.innerHTML = '';
+      if (!ch.labels.length) {
+        wrap.appendChild(el('div', { class: 'series-vals-empty', text: T('Нет категорий') }));
+        return;
+      }
+      ch.labels.forEach((label, i) => {
+        const name = label || T('Кат. {n}', { n: i + 1 });
+        const inp = el('input', {
+          class: 'inp series-val-input', type: 'text',
+          attrs: { inputmode: 'decimal', 'aria-label': name },
+          title: name,
+          value: series.values[i] !== undefined && series.values[i] !== null ? String(series.values[i]) : '0',
+        });
+        inp.addEventListener('input', () => {
+          const raw = String(inp.value).trim().replace(',', '.');
+          const num = raw === '' ? 0 : parseFloat(raw);
+          series.values[i] = Number.isFinite(num) ? num : 0;
+          chartChanged(false);
+        });
+        inp.addEventListener('blur', () => {
+          inp.value = String(series.values[i] !== undefined ? series.values[i] : 0);
+        });
+        wrap.appendChild(el('label', { class: 'series-val' },
+          el('span', { class: 'series-val-name', text: name, title: name }),
+          inp
+        ));
+      });
+    };
     const labelsArea = el('textarea', { class: 'area', rows: 2, placeholder: T('Янв, Фев, Мар'), value: ch.labels.join(', ') });
     labelsArea.addEventListener('input', () => {
       const parts = labelsArea.value.split(/[\n,;]+/).map((s) => s.trim()).filter((s) => s !== '');
       ch.labels = parts;
-      const len = Math.max(parts.length, 1);
       ch.series.forEach((s) => {
         while (s.values.length < parts.length) s.values.push(0);
-        if (s.values.length > Math.max(len, parts.length)) s.values.length = Math.max(parts.length, s.values.length);
+        if (parts.length > 0 && s.values.length > parts.length) s.values.length = parts.length;
       });
+      valueGrids.forEach((v) => { if (v.wrap.isConnected) fillValueGrid(v.wrap, v.s); });
       chartChanged(false);
     });
     dCard.appendChild(field(T('Категории (через запятую)'), labelsArea));
@@ -1945,6 +2043,7 @@
     }
     ch.series.forEach((s, si) => {
       const row = el('div', { class: 'series-row' });
+      row.dataset.series = String(si);
       const cInp = el('input', { type: 'color', value: Schema.toHexColor(s.color || pal.colors[si % pal.colors.length], '#8b5cf6'), title: T('Цвет ряда') });
       cInp.addEventListener('input', () => { s.color = cInp.value; chartChanged(false); });
       const nameInp = el('input', { class: 'inp', type: 'text', placeholder: T('Название ряда'), value: s.name || '' });
@@ -1958,14 +2057,10 @@
         chartChanged(false, { rebuild: true });
       });
       row.appendChild(el('div', { class: 'series-head' }, cInp, nameInp, delBtn));
-      const valuesInp = el('input', { class: 'inp series-values', type: 'text', placeholder: '12, 19, 14, 22', value: s.values.join(', ') });
-      valuesInp.addEventListener('input', () => {
-        const vals = U.parseNumList(valuesInp.value).map((v) => (Number.isFinite(v) ? v : 0));
-        s.values = vals;
-        while (ch.labels.length < vals.length) ch.labels.push(T('Кат. {n}', { n: ch.labels.length + 1 }));
-        chartChanged(false);
-      });
-      row.appendChild(valuesInp);
+      const valsWrap = el('div', { class: 'series-vals' });
+      valueGrids[si] = { wrap: valsWrap, s };
+      fillValueGrid(valsWrap, s);
+      row.appendChild(valsWrap);
       seriesWrap.appendChild(row);
     });
     dCard.appendChild(field(T('Ряды: название и значения'), seriesWrap));

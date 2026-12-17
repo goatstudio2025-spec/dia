@@ -105,7 +105,6 @@
       this.on = opts.on || {};
       this.hidden = new Set();
       this.view = { k: 1, x: 0, y: 0 };
-      this.pan = null;
       this.container.innerHTML = '';
       this.host = el('div', { class: 'chart-svg-host' });
       this.tipEl = el('div', { class: 'chart-tip' });
@@ -114,6 +113,7 @@
     }
 
     _bindView() {
+      // Панорамирование графика отключено: масштаб меняется только колесом/кнопками.
       this.container.addEventListener('wheel', (e) => {
         const d = this.getDoc && this.getDoc();
         if (!d || d.mode !== 'chart') return;
@@ -121,30 +121,12 @@
         const factor = Math.exp(-e.deltaY * 0.0014);
         this.zoomBy(factor, true);
       }, { passive: false });
-      this.container.addEventListener('pointerdown', (e) => {
-        if (e.button !== 1) return;
-        e.preventDefault();
-        this.pan = { sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y };
-        this.container.classList.add('panning');
-      });
-      window.addEventListener('pointermove', (e) => {
-        if (!this.pan) return;
-        this.view.x = this.pan.vx + (e.clientX - this.pan.sx);
-        this.view.y = this.pan.vy + (e.clientY - this.pan.sy);
-        this._applyView();
-      });
-      const endPan = () => {
-        if (!this.pan) return;
-        this.pan = null;
-        this.container.classList.remove('panning');
-      };
-      window.addEventListener('pointerup', endPan);
-      window.addEventListener('pointercancel', endPan);
     }
 
     _applyView() {
       const v = this.view;
-      const t = `translate(${round(v.x, 2)}px, ${round(v.y, 2)}px) scale(${round(v.k, 4)})`;
+      v.x = 0; v.y = 0;
+      const t = `translate(0px, 0px) scale(${round(v.k, 4)})`;
       if (t !== this._viewT) {
         this._viewT = t;
         this.host.style.transform = t;
@@ -171,8 +153,7 @@
     resetView(animate) { this._setView({ k: 1, x: 0, y: 0 }, animate); }
     zoomTo(k, animate) {
       const nk = clamp(k, 0.4, 3);
-      const ratio = nk / (this.view.k || 1);
-      this._setView({ k: nk, x: this.view.x * ratio, y: this.view.y * ratio }, animate);
+      this._setView({ k: nk, x: 0, y: 0 }, animate);
     }
     zoomBy(f, animate) { this.zoomTo(this.view.k * f, animate); }
     fit(animate) { this.resetView(animate); }

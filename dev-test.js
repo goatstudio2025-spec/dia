@@ -410,14 +410,20 @@ app.whenReady().then(async () => {
       const svgEmpty = !!document.querySelector('#chartStage .chart-empty');
       const hasChartBg = !!document.querySelector('#chartStage .chart-bg');
       const stageBg = getComputedStyle(document.getElementById('chartStage')).backgroundColor;
+      const host = document.querySelector('#chartStage .chart-svg-host');
+      const stageEl = document.getElementById('chartStage');
+      const beforeDrag = host.style.transform;
+      stageEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 1, buttons: 4, clientX: 500, clientY: 400 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 4, clientX: 720, clientY: 520 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 1, clientX: 720, clientY: 520 }));
+      await new Promise((r) => setTimeout(r, 80));
+      const noPan = D.chart.view.x === 0 && D.chart.view.y === 0 && host.style.transform === beforeDrag && !stageEl.classList.contains('panning');
       const r0 = box.getBoundingClientRect();
       D.chart.zoomBy(1.5, false);
-      D.chart.view.x = 120; D.chart.view.y = -40;
-      D.chart._applyView();
       await new Promise((r) => setTimeout(r, 80));
       const r1 = box.getBoundingClientRect();
       const moved = Math.abs(r0.left - r1.left) + Math.abs(r0.top - r1.top) + Math.abs(r0.width - r1.width) + Math.abs(r0.height - r1.height);
-      const hostTransform = document.querySelector('#chartStage .chart-svg-host').style.transform;
+      const hostTransform = host.style.transform;
       document.getElementById('btnChartEmptyAdd').click();
       await new Promise((r) => setTimeout(r, 1100));
       const added = D.getDoc().chart.series.length;
@@ -433,10 +439,11 @@ app.whenReady().then(async () => {
       const hiddenAdd = document.getElementById('btnChartEmptyAdd').classList.contains('hidden');
       D.applyParsed({ type: 'bar', labels: ['A', 'B'], series: [{ name: '1', values: [1, 2] }, { name: '2', values: [2, 3] }] }, {});
       await new Promise((r) => setTimeout(r, 500));
+      D.chart.resetView(false);
       const restoredHidden = document.getElementById('chartEmpty').classList.contains('hidden');
-      return { visible, title, text, hasCard, svgEmpty, hasChartBg, stageBg, moved, hostTransform, added, hiddenAfterAdd, barsAfterAdd, hiddenTitle, hiddenVisible, hiddenAdd, restoredHidden };
+      return { visible, title, text, hasCard, svgEmpty, hasChartBg, stageBg, noPan, moved, hostTransform, added, hiddenAfterAdd, barsAfterAdd, hiddenTitle, hiddenVisible, hiddenAdd, restoredHidden };
     });
-    check('пустой график: карточка как у схемы закреплена на экране, не двигается при панораме/масштабе и даёт добавить ряд', chartEmptyTests.visible && chartEmptyTests.title === 'Пока нет данных' && /Добавьте ряды/.test(chartEmptyTests.text) && chartEmptyTests.hasCard && !chartEmptyTests.svgEmpty && !chartEmptyTests.hasChartBg && chartEmptyTests.stageBg === 'rgba(0, 0, 0, 0)' && chartEmptyTests.moved < 0.5 && /scale\(1\.5\)|translate/.test(chartEmptyTests.hostTransform) && chartEmptyTests.added === 1 && chartEmptyTests.hiddenAfterAdd && chartEmptyTests.barsAfterAdd > 0 && chartEmptyTests.hiddenVisible && chartEmptyTests.hiddenTitle === 'Все ряды скрыты' && chartEmptyTests.hiddenAdd && chartEmptyTests.restoredHidden, chartEmptyTests);
+    check('пустой график: карточка как у схемы закреплена на экране, не двигается при масштабе, график нельзя сдвинуть и можно добавить ряд', chartEmptyTests.visible && chartEmptyTests.title === 'Пока нет данных' && /Добавьте ряды/.test(chartEmptyTests.text) && chartEmptyTests.hasCard && !chartEmptyTests.svgEmpty && !chartEmptyTests.hasChartBg && chartEmptyTests.stageBg === 'rgba(0, 0, 0, 0)' && chartEmptyTests.noPan && chartEmptyTests.moved < 0.5 && /translate\(0px, 0px\) scale\(1\.5\)/.test(chartEmptyTests.hostTransform) && chartEmptyTests.added === 1 && chartEmptyTests.hiddenAfterAdd && chartEmptyTests.barsAfterAdd > 0 && chartEmptyTests.hiddenVisible && chartEmptyTests.hiddenTitle === 'Все ряды скрыты' && chartEmptyTests.hiddenAdd && chartEmptyTests.restoredHidden, chartEmptyTests);
     await clickSel('#chartKinds .chip-btn[data-kind="donut"]');
     await sleep(1000);
     await shot('07-chart-donut-test.png');
@@ -455,14 +462,59 @@ app.whenReady().then(async () => {
       const rows = panel.querySelectorAll('.series-row').length;
       const nameInputs = panel.querySelectorAll('.series-row .series-head input[type=text]');
       nameInputs[0].value = 'Выручка'; nameInputs[0].dispatchEvent(new Event('input', { bubbles: true }));
-      const valsInput = panel.querySelectorAll('.series-row .series-values')[0];
-      valsInput.value = '10, 25, 18, 40'; valsInput.dispatchEvent(new Event('input', { bubbles: true }));
+      const firstRow = panel.querySelector('.series-row');
+      const valInputs = Array.from(firstRow.querySelectorAll('.series-val-input'));
+      const valLabels = Array.from(firstRow.querySelectorAll('.series-val-name')).map((e) => e.textContent);
+      const vals = ['10', '25', '18', '40'];
+      valInputs.forEach((inp, i) => { inp.value = vals[i]; inp.dispatchEvent(new Event('input', { bubbles: true })); });
       await new Promise((r) => setTimeout(r, 300));
       const ch = D.getDoc().chart;
+      const firstVals = ch.series[0].values.slice();
+      const labelsBefore = ch.labels.slice();
       const chartTitle = document.querySelector('#chartStage .chart-svg text').textContent;
-      return { labels: ch.labels, seriesCount: ch.series.length, rows, firstName: ch.series[0].name, firstVals: ch.series[0].values, chartTitle, render: !!document.querySelector('#chartStage .chart-svg') };
+      // изменение категорий обновляет поля значений без пересоздания панели
+      const labelsNow = panel.querySelector('textarea.area');
+      labelsNow.value = 'Янв, Фев';
+      labelsNow.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 250));
+      const shortenedInputs = firstRow.querySelectorAll('.series-val-input').length;
+      const shortenedLabels = Array.from(firstRow.querySelectorAll('.series-val-name')).map((e) => e.textContent);
+      const shortenedVals = D.getDoc().chart.series[0].values.slice();
+      return { labels: labelsBefore, seriesCount: ch.series.length, rows, firstName: ch.series[0].name, firstVals, valCount: valInputs.length, valLabels, shortenedInputs, shortenedLabels, shortenedVals, chartTitle, render: !!document.querySelector('#chartStage .chart-svg') };
     });
-    check('панель данных: категории, добавление ряда, имя и значения', JSON.stringify(dataPanel.labels) === JSON.stringify(['Янв', 'Фев', 'Мар', 'Апр']) && dataPanel.seriesCount === 3 && dataPanel.rows === 3 && dataPanel.firstName === 'Выручка' && JSON.stringify(dataPanel.firstVals) === JSON.stringify([10, 25, 18, 40]), dataPanel);
+    check('панель данных: категории, добавление ряда, имя и отдельное значение для каждой категории', JSON.stringify(dataPanel.labels) === JSON.stringify(['Янв', 'Фев', 'Мар', 'Апр']) && dataPanel.seriesCount === 3 && dataPanel.rows === 3 && dataPanel.firstName === 'Выручка' && JSON.stringify(dataPanel.firstVals) === JSON.stringify([10, 25, 18, 40]) && dataPanel.valCount === 4 && JSON.stringify(dataPanel.valLabels) === JSON.stringify(['Янв', 'Фев', 'Мар', 'Апр']) && dataPanel.shortenedInputs === 2 && JSON.stringify(dataPanel.shortenedLabels) === JSON.stringify(['Янв', 'Фев']) && JSON.stringify(dataPanel.shortenedVals) === JSON.stringify([10, 25]), dataPanel);
+
+    const tabPillTests = await js(async () => {
+      const D = window.__diag;
+      D.setTab('props');
+      await new Promise((r) => setTimeout(r, 320));
+      const measure = () => {
+        const tabs = document.getElementById('sidebarTabs');
+        const pill = tabs.querySelector('.tab-pill').getBoundingClientRect();
+        const active = tabs.querySelector('.tab-btn.active').getBoundingClientRect();
+        return { dx: Math.abs(pill.left - active.left), dy: Math.abs(pill.top - active.top), dw: Math.abs(pill.width - active.width), dh: Math.abs(pill.height - active.height) };
+      };
+      const out = {};
+      for (const t of ['props', 'json', 'history']) {
+        D.setTab(t);
+        await new Promise((r) => setTimeout(r, 320));
+        out[t] = measure();
+      }
+      D.setTab('props');
+      await new Promise((r) => setTimeout(r, 320));
+      const oldW = D.getPrefs().panelWidth;
+      D.setPref('panelWidth', 260);
+      await new Promise((r) => setTimeout(r, 280));
+      D.setTab('history');
+      await new Promise((r) => setTimeout(r, 320));
+      out.narrow = measure();
+      D.setPref('panelWidth', oldW);
+      D.setTab('props');
+      await new Promise((r) => setTimeout(r, 300));
+      return out;
+    });
+    const tabPillOk = Object.values(tabPillTests).every((m) => m.dx < 0.8 && m.dy < 0.8 && m.dw < 0.8 && m.dh < 0.8);
+    check('подсветка вкладок «Свойства / JSON / История» точно совпадает с активной вкладкой, в том числе при узкой панели', tabPillOk, tabPillTests);
 
     /* ---------- 9. JSON-редактор ---------- */
     const jsonTests = await js(async () => {
@@ -1068,6 +1120,36 @@ app.whenReady().then(async () => {
     check('кнопка анимации убрана из панелей инструментов', zenExitTests.noReplayIds && zenExitTests.noAnimationBtnText, zenExitTests);
     check('статусная строка без экранных подсказок', zenExitTests.noStatusHint && zenExitTests.noHintText, zenExitTests);
 
+    const zenCenterTests = await js(async () => {
+      const D = window.__diag;
+      D.applyParsed({ mode: 'flow', title: 'Центр', flow: { nodes: [{ id: 'a', text: 'A', x: 100, y: 100 }, { id: 'b', text: 'B', x: 520, y: 260 }], edges: [{ from: 'a', to: 'b' }] } }, {});
+      await new Promise((r) => setTimeout(r, 500));
+      D.setZen(true);
+      await new Promise((r) => setTimeout(r, 450));
+      const rects = Array.from(document.querySelectorAll('#flowStage .nodes .node')).map((n) => n.getBoundingClientRect());
+      const minX = Math.min(...rects.map((r) => r.left));
+      const maxX = Math.max(...rects.map((r) => r.right));
+      const stage1 = document.querySelector('.stage-wrap').getBoundingClientRect();
+      const flowCenter = Math.abs((minX + maxX) / 2 - (stage1.left + stage1.right) / 2);
+      D.setZen(false);
+      await new Promise((r) => setTimeout(r, 350));
+      D.applyParsed({ type: 'bar', labels: ['A', 'B'], series: [{ name: '1', values: [2, 4] }] }, {});
+      await new Promise((r) => setTimeout(r, 650));
+      D.setZen(true);
+      await new Promise((r) => setTimeout(r, 450));
+      document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* ignore */ } });
+      const svg = document.querySelector('#chartStage .chart-svg');
+      const sr = svg.getBoundingClientRect();
+      const stage2 = document.querySelector('.stage-wrap').getBoundingClientRect();
+      const hostTransform = document.querySelector('#chartStage .chart-svg-host').style.transform;
+      const chartCentered = Math.abs(sr.left - stage2.left) < 2 && Math.abs(sr.right - stage2.right) < 2 && /translate\(0px, 0px\)/.test(hostTransform);
+      D.setZen(false);
+      await new Promise((r) => setTimeout(r, 350));
+      D.setTab('props');
+      return { flowCenter, chartCentered, stage1W: stage1.width, stage2W: stage2.width, hostTransform, srL: sr.left, srR: sr.right, stL: stage2.left, stR: stage2.right };
+    });
+    check('полноэкранный режим: схема и график центрируются по всей ширине окна', zenCenterTests.flowCenter < 3 && zenCenterTests.chartCentered && zenCenterTests.stage1W > 1300 && zenCenterTests.stage2W > 1300, zenCenterTests);
+
     const histTests = await js(async () => {
       const D = window.__diag;
       D.applyParsed({ mode: 'flow', title: 'Версия A', nodes: [{ id: 'n1', text: 'Первый', x: 100, y: 100 }, { id: 'n2', text: 'Второй', x: 360, y: 100 }], edges: [{ from: 'n1', to: 'n2', label: 'шаг' }] }, {});
@@ -1175,13 +1257,28 @@ app.whenReady().then(async () => {
       const sysFont = document.querySelector('#settingsBody .ui-font-opt[data-ui-font="system"]');
       if (sysFont) sysFont.click();
       await new Promise((r2) => setTimeout(r2, 120));
+      const speedField = Array.from(document.querySelectorAll('#settingsBody .field')).find((f) => {
+        const l = f.querySelector('.field-label');
+        return l && /Скорость/.test(l.textContent);
+      });
+      const speedInput = speedField ? speedField.querySelector('input[type=range]') : null;
+      if (speedInput) {
+        speedInput.value = '1400';
+        speedInput.dispatchEvent(new Event('input', { bubbles: true }));
+        speedInput.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r2) => setTimeout(r2, 180));
+      }
+      const speedPref = D.getPrefs().speed;
+      const speedStored = JSON.parse(localStorage.getItem('dia.prefs') || '{}').speed;
+      D.setPref('speed', 900);
+      await new Promise((r2) => setTimeout(r2, 80));
       D.closeSettings();
       await new Promise((r2) => setTimeout(r2, 150));
       const closed = document.getElementById('settingsBackdrop').classList.contains('hidden');
       const settingsReplay = Array.from(document.querySelectorAll('#settingsBody button')).filter((b) => /Проиграть анимацию/.test(b.textContent)).length;
-      return { propsSwatches, hasSettingsLink, propsHints, propsHasPaletteTitle: propsText.includes('Палитра'), fits, noOverflow, styleCards, sections, themeBefore, flatStyle, flatBackdrop, flatShadow, neonStyle, neonBorder, uiFont, uiFontCss, lightTheme, darkTheme, closed, styleBack: document.documentElement.dataset.uiStyle, settingsReplay };
+      return { propsSwatches, hasSettingsLink, propsHints, propsHasPaletteTitle: propsText.includes('Палитра'), fits, noOverflow, styleCards, sections, themeBefore, flatStyle, flatBackdrop, flatShadow, neonStyle, neonBorder, uiFont, uiFontCss, lightTheme, darkTheme, speedPref, speedStored, closed, styleBack: document.documentElement.dataset.uiStyle, settingsReplay };
     });
-    check('настройки: отдельное окно (стиль интерфейса, тема, палитра, шрифты) вне свойств, без обрезки и подсказок', settingsTests.propsSwatches === 0 && !settingsTests.propsHasPaletteTitle && !settingsTests.hasSettingsLink && settingsTests.propsHints === 0 && settingsTests.fits && settingsTests.noOverflow && settingsTests.styleCards === 3 && ['Стиль интерфейса', 'Оформление', 'Шрифты', 'Анимации', 'Звуки'].every((t) => settingsTests.sections.includes(t)) && settingsTests.flatStyle === 'flat' && settingsTests.flatBackdrop === 'none' && settingsTests.flatShadow === 'none' && settingsTests.neonStyle === 'neon' && settingsTests.uiFont === 'serif' && /Georgia/i.test(settingsTests.uiFontCss) && settingsTests.lightTheme === 'light' && settingsTests.darkTheme === 'dark' && settingsTests.settingsReplay === 0 && settingsTests.closed && settingsTests.styleBack === 'glass', settingsTests);
+    check('настройки: отдельное окно (стиль интерфейса, тема, палитра, шрифты) вне свойств, без обрезки и подсказок', settingsTests.propsSwatches === 0 && !settingsTests.propsHasPaletteTitle && !settingsTests.hasSettingsLink && settingsTests.propsHints === 0 && settingsTests.fits && settingsTests.noOverflow && settingsTests.styleCards === 3 && ['Стиль интерфейса', 'Оформление', 'Шрифты', 'Анимации', 'Звуки'].every((t) => settingsTests.sections.includes(t)) && settingsTests.flatStyle === 'flat' && settingsTests.flatBackdrop === 'none' && settingsTests.flatShadow === 'none' && settingsTests.neonStyle === 'neon' && settingsTests.uiFont === 'serif' && /Georgia/i.test(settingsTests.uiFontCss) && settingsTests.lightTheme === 'light' && settingsTests.darkTheme === 'dark' && settingsTests.speedPref === 1400 && settingsTests.speedStored === 1400 && settingsTests.settingsReplay === 0 && settingsTests.closed && settingsTests.styleBack === 'glass', settingsTests);
 
     const soundTests = await js(async () => {
       const D = window.__diag;

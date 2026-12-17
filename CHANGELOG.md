@@ -45,6 +45,11 @@ First public release of **Dia** (Russian: **Диа**).
 - Status-bar instructional hints (legend clicks, chart hover) were removed.
 - Empty chart state now uses the same card as the empty flow canvas and stays fixed on screen while panning or zooming; it can add a first series or open templates.
 - Chart canvas background is transparent in the app (same stage background as flow diagrams); opaque background is kept only for SVG/PNG export.
+- Chart panning is disabled (zoom still works); the chart stays centered.
+- Sidebar tab highlight is positioned from the active tab's real geometry and snaps instantly, so «Свойства / JSON / История» always match the highlight.
+- Chart series values in Properties are edited per category instead of a comma-separated string; changing categories updates fields in place and trims values.
+- Fullscreen/Zen mode re-fits the flow diagram and centers the chart across the whole window; exiting restores the previous view; normal window resizing keeps the diagram centered.
+- Fixed the animation speed slider not being persisted to preferences.
 - Bar corner radius moved from Properties to the Settings window and now applies globally (templates and JSON cannot override it).
 - Performance: batched pointer moves with requestAnimationFrame, partial edge updates instead of full edge rebuilds, cached theme/series-switch DOM updates, lazy JSON/Properties rendering, lighter backdrop blur.
 - Templates popover painting under the chart canvas; equal template columns with no horizontal overflow.

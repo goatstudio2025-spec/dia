@@ -383,4 +383,6 @@ window.I18N_LOCALES.tr = {
   'Продолжить': 'Devam',
   'Выйти': 'Çıkış',
   'Выйти из полноэкранного режима (Esc)': 'Tam ekrandan çık (Esc)',
+
+  'Нет категорий': 'Kategori yok',
 };

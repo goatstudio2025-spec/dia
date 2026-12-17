@@ -408,4 +408,6 @@ window.I18N_LOCALES.es = {
   'Продолжить': 'Continuar',
   'Выйти': 'Salir',
   'Выйти из полноэкранного режима (Esc)': 'Salir de la pantalla completa (Esc)',
+
+  'Нет категорий': 'Sin categorías',
 };
