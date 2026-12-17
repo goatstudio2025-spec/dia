@@ -1,0 +1,11 @@
+{
+  "name": "dia-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP-сервер «Диа»: JSON, рендер SVG/PNG, файлы, открытие в приложении",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "zod": "^3.25.0"
+  }
+}

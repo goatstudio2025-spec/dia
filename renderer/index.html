@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark" data-palette="aurora">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'" />
+  <title>Диа</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+    <div class="bg-dots"></div>
+  </div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" id="logo" aria-hidden="true"></div>
+        <div class="brand-text">
+          <div class="brand-name" data-i18n="Диа">Диа</div>
+          <div class="brand-sub" data-i18n="схемы и графики">схемы и графики</div>
+        </div>
+      </div>
+
+      <div class="title-wrap">
+        <input id="docTitle" class="doc-title" type="text" spellcheck="false" maxlength="80" title="Название диаграммы" placeholder="Название диаграммы" data-i18n-title="Название диаграммы" data-i18n-placeholder="Название диаграммы" />
+      </div>
+
+      <div class="mode-switch" id="modeSwitch" data-mode="flow" role="tablist" aria-label="Режим" data-i18n-aria="Режим">
+        <span class="mode-pill"></span>
+        <button class="mode-btn active" data-mode="flow" id="modeFlowBtn" type="button"></button>
+        <button class="mode-btn" data-mode="chart" id="modeChartBtn" type="button"></button>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="btnUndo" type="button" title="Отменить (Ctrl+Z)"></button>
+        <button class="icon-btn" id="btnRedo" type="button" title="Повторить (Ctrl+Y)"></button>
+        <span class="v-sep"></span>
+        <div class="menu-wrap">
+          <button class="btn ghost" id="btnTemplates" type="button"></button>
+          <div class="popover tpl-popover" id="templatesPopover"></div>
+        </div>
+        <button class="btn ghost" id="btnOpen" type="button" title="Открыть JSON (Ctrl+O)"></button>
+        <button class="btn ghost" id="btnSave" type="button" title="Сохранить JSON (Ctrl+S)"></button>
+        <div class="menu-wrap">
+          <button class="btn ghost" id="btnExport" type="button"></button>
+          <div class="popover export-popover" id="exportPopover">
+            <button class="menu-item" id="btnExportPng" type="button">
+              <span class="menu-ico"></span>
+              <span class="menu-txt"><b data-i18n="PNG-изображение">PNG-изображение</b><small data-i18n="Растровая картинка, 2× качество">Растровая картинка, 2× качество</small></span>
+            </button>
+            <button class="menu-item" id="btnExportSvg" type="button">
+              <span class="menu-ico"></span>
+              <span class="menu-txt"><b data-i18n="SVG-вектор">SVG-вектор</b><small data-i18n="Масштабируется без потерь">Масштабируется без потерь</small></span>
+            </button>
+            <button class="menu-item" id="btnCopyPng" type="button">
+              <span class="menu-ico"></span>
+              <span class="menu-txt"><b data-i18n="Копировать PNG">Копировать PNG</b><small data-i18n="В буфер обмена, 2×">В буфер обмена, 2×</small></span>
+            </button>
+            <button class="menu-item" id="btnCopySvg" type="button">
+              <span class="menu-ico"></span>
+              <span class="menu-txt"><b data-i18n="Копировать SVG">Копировать SVG</b><small data-i18n="Вектор в буфер обмена">Вектор в буфер обмена</small></span>
+            </button>
+            <button class="menu-item" id="btnExportCsv" type="button">
+              <span class="menu-ico"></span>
+              <span class="menu-txt"><b data-i18n="CSV-таблица">CSV-таблица</b><small data-i18n="Данные графика для таблиц">Данные графика для таблиц</small></span>
+            </button>
+          </div>
+        </div>
+        <div class="menu-wrap">
+          <button class="icon-btn" id="btnLang" type="button" title="Язык интерфейса"></button>
+          <div class="popover lang-popover" id="langPopover"></div>
+        </div>
+        <button class="icon-btn" id="btnTheme" type="button" title="Сменить тему"></button>
+        <button class="icon-btn" id="btnZen" type="button" title="Режим показа (F5)"></button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-col">
+        <div class="stage-card">
+          <div class="stage-wrap">
+            <div class="stage" id="flowStage"></div>
+            <div class="chart-stage hidden" id="chartStage"></div>
+
+            <div class="stage-toolbar" id="flowToolbar">
+              <div class="toolbar-group shapes-group" id="shapeButtons"></div>
+              <div class="toolbar-group">
+                <button class="tool-btn wide" id="btnArrange" type="button" title="Автоматически расставить блоки по уровням"></button>
+                <button class="tool-btn" id="btnDuplicate" type="button" title="Дублировать (Ctrl+D)"></button>
+                <button class="tool-btn danger" id="btnDelete" type="button" title="Удалить (Delete)"></button>
+                <span class="tool-sep"></span>
+                <button class="tool-btn wide" id="btnReplayFlow" type="button" title="Проиграть анимацию появления"></button>
+              </div>
+            </div>
+
+            <div class="stage-toolbar hidden" id="chartToolbar">
+              <div class="toolbar-group kints-group" id="chartKinds"></div>
+              <div class="toolbar-group">
+                <button class="tool-btn wide" id="btnReplayChart" type="button" title="Проиграть анимацию"></button>
+              </div>
+            </div>
+
+            <div class="chart-series-switch hidden" id="chartSeriesSwitch" role="tablist" aria-label="Видимый ряд"></div>
+
+            <div class="flow-empty" id="flowEmpty">
+              <div class="empty-card">
+                <div class="empty-ico" id="emptyIco"></div>
+                <div class="empty-title" data-i18n="Пустой холст">Пустой холст</div>
+                <div class="empty-text" data-i18n="Двойной клик по холсту добавит блок. Или выберите готовый шаблон.">Двойной клик по холсту добавит блок. Или выберите готовый шаблон.</div>
+                <div class="empty-actions">
+                  <button class="btn primary" id="btnEmptyAdd" type="button"></button>
+                  <button class="btn ghost" id="btnEmptyTpl" type="button"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="zoom-controls" id="zoomControls">
+              <button class="zoom-btn" id="zoomOut" type="button" title="Уменьшить (Ctrl+-)"></button>
+              <button class="zoom-label" id="zoomLabel" type="button" title="Сбросить масштаб (Ctrl+0)">100%</button>
+              <button class="zoom-btn" id="zoomIn" type="button" title="Увеличить (Ctrl+=)"></button>
+              <span class="tool-sep"></span>
+              <button class="zoom-btn" id="zoomFit" type="button" title="Вписать всё (Ctrl+0)"></button>
+            </div>
+          </div>
+        </div>
+
+        <footer class="statusbar">
+          <div class="status-hint" id="statusHint"></div>
+          <div class="status-right">
+            <span class="stat-chip" id="statCount"></span>
+            <span class="stat-chip" id="jsonState" data-i18n="JSON синхронизирован">JSON синхронизирован</span>
+          </div>
+        </footer>
+      </section>
+
+      <aside class="sidebar">
+        <div class="tabs" id="sidebarTabs" data-tab="props">
+          <span class="tab-pill"></span>
+          <button class="tab-btn active" data-tab="props" id="tabPropsBtn" type="button"></button>
+          <button class="tab-btn" data-tab="json" id="tabJsonBtn" type="button"></button>
+          <button class="tab-btn" data-tab="history" id="tabHistoryBtn" type="button"></button>
+        </div>
+        <div class="sidebar-body">
+          <div class="tab-panel active" id="panelProps"></div>
+          <div class="tab-panel" id="panelJson">
+            <div class="json-head">
+              <p class="json-hint" id="jsonHint">Вставьте свой JSON и нажмите «Применить». Подходят <b>схемы</b> <code>{ "nodes": [...], "edges": [...] }</code> и <b>графики</b> <code>{ "type": "bar", "labels": [...], "series": [...] }</code> — в том числе формата Chart.js с <code>datasets</code>.</p>
+              <div class="json-quick">
+                <button class="chip" data-example="flow" type="button" data-i18n="Пример схемы">Пример схемы</button>
+                <button class="chip" data-example="chartShorthand" type="button" data-i18n="Пример графика">Пример графика</button>
+                <button class="chip" data-example="chartDatasets" type="button">Chart.js</button>
+              </div>
+            </div>
+            <div class="json-editor-wrap">
+              <textarea id="jsonEditor" class="json-editor" spellcheck="false" wrap="off"></textarea>
+            </div>
+            <div class="json-status" id="jsonStatus"></div>
+            <div class="json-actions">
+              <button class="btn primary" id="btnApplyJson" type="button"></button>
+              <button class="btn ghost" id="btnFormatJson" type="button" data-i18n="Формат">Формат</button>
+              <button class="btn ghost" id="btnCopyJson" type="button"></button>
+            </div>
+          </div>
+          <div class="tab-panel" id="panelHistory"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/locales/en.js"></script>
+  <script src="js/locales/es.js"></script>
+  <script src="js/locales/de.js"></script>
+  <script src="js/locales/fr.js"></script>
+  <script src="js/locales/pt.js"></script>
+  <script src="js/locales/zh.js"></script>
+  <script src="js/locales/tr.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/schema.js"></script>
+  <script src="js/flow.js"></script>
+  <script src="js/chart.js"></script>
+  <script src="js/diff.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

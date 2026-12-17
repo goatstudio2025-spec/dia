@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dia — flowcharts & charts, offline and AI-ready</title>
+<meta name="description" content="Dia is a fast offline desktop builder for flowcharts and 7 chart types: mouse-first editing, JSON input, animations, 8 languages, PNG/SVG/CSV export and an MCP server for AI agents." />
+<meta property="og:title" content="Dia — flowcharts & charts, offline and AI-ready" />
+<meta property="og:description" content="Draw flowcharts and charts, paste JSON, export PNG/SVG/CSV, switch 8 languages — free, offline, with an MCP server for AI agents." />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://goatstudio2025-spec.github.io/dia/" />
+<meta property="og:site_name" content="Dia" />
+<meta property="og:image" content="social-preview.png" />
+<meta property="og:image:width" content="1280" />
+<meta property="og:image:height" content="640" />
+<meta name="twitter:title" content="Dia — flowcharts & charts, offline and AI-ready" />
+<meta name="twitter:description" content="Free offline Windows app for flowcharts and 7 chart types. Mouse, JSON or AI agent; 8 languages; PNG/SVG/CSV; MIT." />
+<meta name="twitter:image" content="social-preview.png" />
+<meta name="theme-color" content="#0a0e1c" />
+<link rel="canonical" href="https://goatstudio2025-spec.github.io/dia/" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Dia","alternateName":"Диа","operatingSystem":"Windows 10, Windows 11","applicationCategory":"DesignApplication","softwareVersion":"1.0.0","license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"downloadUrl":"https://github.com/goatstudio2025-spec/dia/releases/latest","url":"https://goatstudio2025-spec.github.io/dia/","description":"Free offline Windows desktop app for flowcharts and 7 animated chart types with JSON editor, history diff, 8 languages, PNG/SVG/CSV export and an MCP server for AI agents.","screenshot":"https://goatstudio2025-spec.github.io/dia/screenshots/01-flow-dark.png"}
+</script>
+<meta name="twitter:card" content="summary_large_image" />
+<style>
+  :root { color-scheme: dark; --bg: #0a0e1c; --panel: rgba(19, 27, 52, .78); --line: rgba(148, 163, 184, .18); --text: #eef2ff; --muted: #93a1c4; --a: #8b5cf6; --b: #22d3ee; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--text);
+    background: radial-gradient(900px 600px at 10% -10%, rgba(139, 92, 246, .28), transparent 60%),
+                radial-gradient(900px 600px at 95% 5%, rgba(34, 211, 238, .2), transparent 60%), var(--bg);
+    line-height: 1.55;
+  }
+  a { color: #a5b4fc; text-decoration: none; }
+  a:hover { color: #fff; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+  header.nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 11px; font-weight: 800; font-size: 19px; }
+  .logo { width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, var(--a), #1884e8); display: grid; place-items: center; box-shadow: 0 8px 24px rgba(139, 92, 246, .45); }
+  .nav-links { display: flex; gap: 18px; font-size: 14px; color: var(--muted); flex-wrap: wrap; }
+  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 34px; align-items: center; padding: 38px 0 26px; }
+  .eyebrow { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--b); margin-bottom: 12px; }
+  h1 { font-size: clamp(34px, 5vw, 56px); line-height: 1.08; margin: 0 0 16px; letter-spacing: -.02em; }
+  .grad { background: linear-gradient(100deg, #fff 10%, #a78bfa 50%, #22d3ee 95%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { color: var(--muted); font-size: 17px; max-width: 560px; margin: 0 0 24px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 13px; font-weight: 700; font-size: 14px; border: 1px solid var(--line); color: var(--text); background: rgba(255, 255, 255, .05); transition: transform .15s, background .2s; }
+  .btn:hover { transform: translateY(-1px); background: rgba(255, 255, 255, .1); color: #fff; }
+  .btn.primary { background: linear-gradient(135deg, var(--a), #1884e8); border: none; box-shadow: 0 12px 30px rgba(139, 92, 246, .4); }
+  .meta { color: var(--muted); font-size: 13px; }
+  .shot { border-radius: 18px; border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, .45); width: 100%; display: block; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 24px 0 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; backdrop-filter: blur(12px); }
+  .card .ico { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, rgba(139, 92, 246, .28), rgba(34, 211, 238, .22)); display: grid; place-items: center; font-size: 17px; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 15px; }
+  .card p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  section { padding: 38px 0; }
+  h2 { font-size: clamp(24px, 3.2vw, 34px); margin: 0 0 10px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); max-width: 720px; margin: 0 0 24px; }
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .gallery figure { margin: 0; }
+  .gallery figcaption { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  ul.checks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 26px; }
+  ul.checks li { position: relative; padding-left: 24px; color: #cbd5e1; font-size: 14px; }
+  ul.checks li::before { content: "✓"; position: absolute; left: 0; top: 0; color: #34d399; font-weight: 800; }
+  .langs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .lang-pill { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .04); font-size: 13px; color: #cbd5e1; }
+  footer { border-top: 1px solid var(--line); margin-top: 26px; padding: 24px 0 40px; color: var(--muted); font-size: 13px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  @media (max-width: 860px) { .hero { grid-template-columns: 1fr; } .cards { grid-template-columns: 1fr; } .gallery { grid-template-columns: 1fr; } ul.checks { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <div class="brand">
+      <span class="logo" aria-hidden="true" style="background:none;box-shadow:none">
+        <img src="icon.png" width="38" height="38" alt="" style="border-radius:12px;display:block;box-shadow:0 8px 24px rgba(139,92,246,.45)" />
+      </span>
+      Dia
+    </div>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#gallery">Screenshots</a>
+      <a href="#download">Download</a>
+      <a id="ghLink" href="#download">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <div class="eyebrow">Windows · offline · MIT</div>
+      <h1>Flowcharts &amp; charts.<br><span class="grad">One sharp desktop app.</span></h1>
+      <p class="lead">Draw flowcharts by hand, paste JSON or let an AI agent build diagrams for you. Animated SVG charts, 8 languages, history with diffs, PNG/SVG/CSV export — everything works offline.</p>
+      <div class="cta">
+        <a class="btn primary" id="dlSetup" href="#download">Download installer</a>
+        <a class="btn" id="dlPortable" href="#download">Portable .exe</a>
+        <a class="btn" id="dlRepo" href="#download">Source on GitHub</a>
+        <a class="btn" id="ghStar" href="https://github.com/goatstudio2025-spec/dia">⭐ Star on GitHub</a>
+      </div>
+      <div class="meta">v1.0.0 · Windows x64 · one-click install or portable · no admin rights · MIT license</div>
+    </div>
+    <div>
+      <img class="shot" src="screenshots/01-flow-dark.png" alt="Dia flowchart editor in dark theme" />
+    </div>
+  </div>
+
+  <section id="demo">
+    <h2>See it in action</h2>
+    <p class="sub">Charts, flowcharts, history diff and 8 interface languages — all rendered live as crisp SVG, completely offline.</p>
+    <img class="shot" src="demo.gif" alt="Dia in action: charts, flowcharts, history diff" loading="lazy" />
+  </section>
+
+  <div class="cards" id="features">
+    <div class="card"><div class="ico">✍️</div><h3>Mouse-first flowchart editor</h3><p>9 shapes, ports, curves and elbows, animated links, inline text, multi-select, auto-layout, gradients and shadows.</p></div>
+    <div class="card"><div class="ico">📊</div><h3>7 animated chart types</h3><p>Columns, bars, lines, area, pie, donut and radar with live settings, difference stripes and an on-chart series switcher.</p></div>
+    <div class="card"><div class="ico">🧩</div><h3>JSON native</h3><p>Full documents, short chart specs and Chart.js datasets. Two-way JSON editor with validation warnings and quick examples.</p></div>
+    <div class="card"><div class="ico">🕘</div><h3>History &amp; diff</h3><p>150 snapshots, grouped visual diff of blocks, links, text, colors and data, one-click restore and redo.</p></div>
+    <div class="card"><div class="ico">🌍</div><h3>8 languages</h3><p>Русский, English, Español, Deutsch, Français, Português, 中文, Türkçe — switch live from the globe menu.</p></div>
+    <div class="card"><div class="ico">🤖</div><h3>MCP server for agents</h3><p>11 tools to create, update, validate, render and diff diagrams for FreePi/pi-style AI agents.</p></div>
+  </div>
+
+  <section>
+    <h2>Everything you need in one window</h2>
+    <ul class="checks">
+      <li>Dark &amp; light themes, 6 palettes, 4 fonts, smooth transitions</li>
+      <li>PNG 2×, SVG, CSV export + copy PNG/SVG to clipboard</li>
+      <li>Zen presentation mode with <strong>F5</strong></li>
+      <li>Undo/redo, keyboard shortcuts, compact 1100×700 layout</li>
+      <li>12 ready templates with localized content</li>
+      <li>100% offline, no account, no telemetry</li>
+    </ul>
+    <div class="langs">
+      <span class="lang-pill">Русский</span><span class="lang-pill">English</span><span class="lang-pill">Español</span><span class="lang-pill">Deutsch</span><span class="lang-pill">Français</span><span class="lang-pill">Português</span><span class="lang-pill">中文</span><span class="lang-pill">Türkçe</span>
+    </div>
+  </section>
+
+  <section id="gallery">
+    <h2>Screenshots</h2>
+    <p class="sub">Clean SVG rendering, animated charts and a focused dark UI.</p>
+    <div class="gallery">
+      <figure><img class="shot" src="screenshots/02-chart-bar.png" alt="Bar chart with two series" loading="lazy" /><figcaption>Column charts with value labels and series difference</figcaption></figure>
+      <figure><img class="shot" src="screenshots/04-chart-donut.png" alt="Donut chart with series switcher" loading="lazy" /><figcaption>Donut with its series switcher right on the canvas</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="download">
+    <h2>Download Dia 1.0.0</h2>
+    <p class="sub">Windows 10/11 x64. The builds are unsigned, so SmartScreen may show “Unknown publisher” on first launch — choose <strong>More info → Run anyway</strong>.</p>
+    <div class="cta">
+      <a class="btn primary" id="dlSetup2" href="#download">Installer · Dia-Setup-1.0.0.exe</a>
+      <a class="btn" id="dlPortable2" href="#download">Portable · Dia-Portable-1.0.0.exe</a>
+      <a class="btn" id="dlRepo2" href="#download">Source code &amp; issues</a>
+    </div>
+    <div class="meta">The installer is one-click, per-user (no admin), adds desktop and Start menu shortcuts, and can be removed from Windows Settings → Apps.</div>
+  </section>
+
+  <footer>
+    <span>MIT © Dia contributors</span>
+    <span><a id="ghReadme" href="#download">README</a> · <a id="ghRu" href="#download">По-русски</a> · <a id="ghChangelog" href="#download">Changelog</a> · <a id="ghLicense" href="#download">License</a></span>
+  </footer>
+</div>
+<script>
+  (function () {
+    var host = location.hostname;
+    if (/\.github\.io$/i.test(host)) {
+      var user = host.split('.')[0];
+      var repo = location.pathname.split('/').filter(Boolean)[0] || 'dia';
+      var base = 'https://github.com/' + user + '/' + repo;
+      document.querySelectorAll('#ghLink,#dlRepo,#dlRepo2').forEach(function (a) { a.href = base; });
+      document.querySelectorAll('#dlSetup,#dlSetup2').forEach(function (a) { a.href = base + '/releases/latest'; });
+      document.querySelectorAll('#dlPortable,#dlPortable2').forEach(function (a) { a.href = base + '/releases/latest'; });
+      document.getElementById('ghStar').href = base + '/stargazers';
+      document.getElementById('ghReadme').href = base + '/blob/main/README.md';
+      document.getElementById('ghRu').href = base + '/blob/main/README.ru.md';
+      document.getElementById('ghChangelog').href = base + '/blob/main/CHANGELOG.md';
+      document.getElementById('ghLicense').href = base + '/blob/main/LICENSE';
+    }
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+{
+  "name": "dia",
+  "productName": "Dia",
+  "version": "1.0.0",
+  "description": "Dia — visual flowchart & chart builder with JSON editor and AI-agent MCP server",
+  "main": "main.js",
+  "author": "Dia contributors",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "electron dev-test.js",
+    "shots": "electron dev-shots.js",
+    "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File install-shortcut.ps1",
+    "test:mcp": "node mcp/smoke-test.mjs",
+    "install:mcp": "node mcp/install.mjs",
+    "dist": "electron-builder --win --x64 --publish never",
+    "dist:unpacked": "electron-builder --win dir --x64 --publish never",
+    "dist:portable": "electron-builder --win portable --x64 --publish never"
+  },
+  "build": {
+    "appId": "ru.dia.app",
+    "productName": "Dia",
+    "copyright": "Copyright © 2026 Dia",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "assets/icon.ico",
+      "package.json"
+    ],
+    "asar": true,
+    "compression": "maximum",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Dia-Setup-${version}.${ext}",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Диа",
+      "uninstallDisplayName": "Диа ${version}",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico",
+      "installerLanguages": [
+        "en_US",
+        "ru_RU"
+      ],
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "electronLanguages": [
+      "en-US",
+      "ru",
+      "es",
+      "de",
+      "fr",
+      "pt-BR",
+      "zh-CN",
+      "tr"
+    ],
+    "portable": {
+      "artifactName": "Dia-Portable-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

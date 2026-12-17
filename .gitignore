@@ -1,0 +1,11 @@
+node_modules/
+mcp/node_modules/
+dist/
+dist-build.log
+shots/
+*.log
+tmp-*.png
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
