@@ -403,4 +403,10 @@ window.I18N_LOCALES.de = {
   'Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.': 'Noch keine Versionen. Klicke auf „Speichern“, um die erste Version zu erstellen.',
   'Версия №{a} → текущая': 'Version Nr. {a} → aktuell',
   'Столбцы: три ряда данных': 'Säulen: drei Datenreihen',
+
+  'Добро пожаловать в Диа': 'Willkommen bei Dia',
+  'Выберите язык интерфейса': 'Wähle die Sprache der Oberfläche',
+  'Продолжить': 'Weiter',
+  'Выйти': 'Beenden',
+  'Выйти из полноэкранного режима (Esc)': 'Vollbildmodus beenden (Esc)',
 };

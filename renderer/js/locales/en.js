@@ -427,4 +427,10 @@ window.I18N_LOCALES.en = {
   'Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.': 'No versions yet. Press “Save” to create the first version.',
   'Версия №{a} → текущая': 'Version #{a} → current',
   'Столбцы: три ряда данных': 'Columns: three data series',
+
+  'Добро пожаловать в Диа': 'Welcome to Dia',
+  'Выберите язык интерфейса': 'Choose your interface language',
+  'Продолжить': 'Continue',
+  'Выйти': 'Exit',
+  'Выйти из полноэкранного режима (Esc)': 'Exit fullscreen mode (Esc)',
 };

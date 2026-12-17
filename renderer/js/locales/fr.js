@@ -403,4 +403,10 @@ window.I18N_LOCALES.fr = {
   'Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.': 'Aucune version pour l’instant. Cliquez sur « Enregistrer » pour créer la première.',
   'Версия №{a} → текущая': 'Version n° {a} → actuelle',
   'Столбцы: три ряда данных': 'Colonnes : trois séries de données',
+
+  'Добро пожаловать в Диа': 'Bienvenue dans Dia',
+  'Выберите язык интерфейса': 'Choisissez la langue de l’interface',
+  'Продолжить': 'Continuer',
+  'Выйти': 'Quitter',
+  'Выйти из полноэкранного режима (Esc)': 'Quitter le plein écran (Esc)',
 };

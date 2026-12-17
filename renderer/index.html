@@ -93,16 +93,11 @@
                 <button class="tool-btn wide" id="btnArrange" type="button" title="Автоматически расставить блоки по уровням"></button>
                 <button class="tool-btn" id="btnDuplicate" type="button" title="Дублировать (Ctrl+D)"></button>
                 <button class="tool-btn danger" id="btnDelete" type="button" title="Удалить (Delete)"></button>
-                <span class="tool-sep"></span>
-                <button class="tool-btn wide" id="btnReplayFlow" type="button" title="Проиграть анимацию появления"></button>
               </div>
             </div>
 
             <div class="stage-toolbar hidden" id="chartToolbar">
               <div class="toolbar-group kints-group" id="chartKinds"></div>
-              <div class="toolbar-group">
-                <button class="tool-btn wide" id="btnReplayChart" type="button" title="Проиграть анимацию"></button>
-              </div>
             </div>
 
             <div class="chart-series-switch hidden" id="chartSeriesSwitch" role="tablist" aria-label="Видимый ряд"></div>
@@ -179,11 +174,15 @@
       <header class="lang-modal-head">
         <span class="settings-ico" id="langHeadIco" aria-hidden="true"></span>
         <div class="settings-head-txt">
-          <div class="settings-title" id="langTitle" data-i18n="Выберите язык">Выберите язык</div>
-          <div class="settings-sub" data-i18n="Потом откроются настройки">Потом откроются настройки</div>
+          <div class="settings-title" id="langTitle" data-i18n="Добро пожаловать в Диа">Добро пожаловать в Диа</div>
+          <div class="settings-sub" data-i18n="Выберите язык интерфейса">Выберите язык интерфейса</div>
         </div>
       </header>
       <div class="lang-onboard-list" id="langOnboardList"></div>
+      <footer class="lang-modal-foot">
+        <span class="lang-modal-note" data-i18n="Потом откроются настройки">Потом откроются настройки</span>
+        <button class="btn primary" id="btnLangContinue" type="button" data-i18n="Продолжить">Продолжить</button>
+      </footer>
     </section>
   </div>
 
@@ -207,6 +206,8 @@
       </footer>
     </section>
   </div>
+
+  <button class="zen-exit" id="btnZenExit" type="button"></button>
 
   <div class="toast-stack" id="toastStack"></div>
 

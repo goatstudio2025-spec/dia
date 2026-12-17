@@ -976,6 +976,31 @@ app.whenReady().then(async () => {
     check('режим показа (Zen): скрывает панели, Esc выходит', i18nTests.zenOn && i18nTests.zenOff, i18nTests);
     check('CSV-экспорт: таблица из категорий и рядов, доступен для графиков', i18nTests.csvOk && i18nTests.csvEnabledChart, i18nTests);
 
+    const zenExitTests = await js(async () => {
+      const D = window.__diag;
+      const exitBtn = document.getElementById('btnZenExit');
+      const hiddenNormally = !exitBtn || getComputedStyle(exitBtn).display === 'none';
+      D.setZen(true);
+      await new Promise((r) => setTimeout(r, 120));
+      const visibleInZen = !!exitBtn && getComputedStyle(exitBtn).display !== 'none' && exitBtn.getBoundingClientRect().width > 20;
+      const title = document.getElementById('docTitle');
+      title.focus();
+      title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise((r) => setTimeout(r, 120));
+      const escapedFromInput = !document.body.classList.contains('zen');
+      D.setZen(true);
+      await new Promise((r) => setTimeout(r, 100));
+      if (exitBtn) exitBtn.click();
+      await new Promise((r) => setTimeout(r, 120));
+      const clickedExit = !document.body.classList.contains('zen');
+      const noReplayIds = !document.getElementById('btnReplayFlow') && !document.getElementById('btnReplayChart');
+      const toolbarTexts = Array.from(document.querySelectorAll('#flowToolbar, #chartToolbar')).map((e) => e.innerText).join(' ');
+      const noAnimationBtnText = !/Анимац|Проиграть/.test(toolbarTexts);
+      return { hiddenNormally, visibleInZen, escapedFromInput, clickedExit, noReplayIds, noAnimationBtnText };
+    });
+    check('полноэкранный режим: видимая кнопка выхода и Esc (в том числе из поля ввода) возвращают в редактор', zenExitTests.hiddenNormally && zenExitTests.visibleInZen && zenExitTests.escapedFromInput && zenExitTests.clickedExit, zenExitTests);
+    check('кнопка анимации убрана из панелей инструментов', zenExitTests.noReplayIds && zenExitTests.noAnimationBtnText, zenExitTests);
+
     const histTests = await js(async () => {
       const D = window.__diag;
       D.applyParsed({ mode: 'flow', title: 'Версия A', nodes: [{ id: 'n1', text: 'Первый', x: 100, y: 100 }, { id: 'n2', text: 'Второй', x: 360, y: 100 }], edges: [{ from: 'n1', to: 'n2', label: 'шаг' }] }, {});
@@ -1086,9 +1111,10 @@ app.whenReady().then(async () => {
       D.closeSettings();
       await new Promise((r2) => setTimeout(r2, 150));
       const closed = document.getElementById('settingsBackdrop').classList.contains('hidden');
-      return { propsSwatches, hasSettingsLink, propsHints, propsHasPaletteTitle: propsText.includes('Палитра'), fits, noOverflow, styleCards, sections, themeBefore, flatStyle, flatBackdrop, flatShadow, neonStyle, neonBorder, uiFont, uiFontCss, lightTheme, darkTheme, closed, styleBack: document.documentElement.dataset.uiStyle };
+      const settingsReplay = Array.from(document.querySelectorAll('#settingsBody button')).filter((b) => /Проиграть анимацию/.test(b.textContent)).length;
+      return { propsSwatches, hasSettingsLink, propsHints, propsHasPaletteTitle: propsText.includes('Палитра'), fits, noOverflow, styleCards, sections, themeBefore, flatStyle, flatBackdrop, flatShadow, neonStyle, neonBorder, uiFont, uiFontCss, lightTheme, darkTheme, closed, styleBack: document.documentElement.dataset.uiStyle, settingsReplay };
     });
-    check('настройки: отдельное окно (стиль интерфейса, тема, палитра, шрифты) вне свойств, без обрезки и подсказок', settingsTests.propsSwatches === 0 && !settingsTests.propsHasPaletteTitle && !settingsTests.hasSettingsLink && settingsTests.propsHints === 0 && settingsTests.fits && settingsTests.noOverflow && settingsTests.styleCards === 3 && ['Стиль интерфейса', 'Оформление', 'Шрифты', 'Анимации', 'Звуки'].every((t) => settingsTests.sections.includes(t)) && settingsTests.flatStyle === 'flat' && settingsTests.flatBackdrop === 'none' && settingsTests.flatShadow === 'none' && settingsTests.neonStyle === 'neon' && settingsTests.uiFont === 'serif' && /Georgia/i.test(settingsTests.uiFontCss) && settingsTests.lightTheme === 'light' && settingsTests.darkTheme === 'dark' && settingsTests.closed && settingsTests.styleBack === 'glass', settingsTests);
+    check('настройки: отдельное окно (стиль интерфейса, тема, палитра, шрифты) вне свойств, без обрезки и подсказок', settingsTests.propsSwatches === 0 && !settingsTests.propsHasPaletteTitle && !settingsTests.hasSettingsLink && settingsTests.propsHints === 0 && settingsTests.fits && settingsTests.noOverflow && settingsTests.styleCards === 3 && ['Стиль интерфейса', 'Оформление', 'Шрифты', 'Анимации', 'Звуки'].every((t) => settingsTests.sections.includes(t)) && settingsTests.flatStyle === 'flat' && settingsTests.flatBackdrop === 'none' && settingsTests.flatShadow === 'none' && settingsTests.neonStyle === 'neon' && settingsTests.uiFont === 'serif' && /Georgia/i.test(settingsTests.uiFontCss) && settingsTests.lightTheme === 'light' && settingsTests.darkTheme === 'dark' && settingsTests.settingsReplay === 0 && settingsTests.closed && settingsTests.styleBack === 'glass', settingsTests);
 
     const soundTests = await js(async () => {
       const D = window.__diag;
@@ -1343,15 +1369,18 @@ app.whenReady().then(async () => {
     });
     await obWin.loadFile(path.join(root, 'renderer', 'index.html'));
     await sleep(1600);
-    const ob1 = await obWin.webContents.executeJavaScript(`(() => { const active = document.querySelector('.lang-onboard-item.active'); return { lang: document.documentElement.lang, brand: document.querySelector('.brand-name').textContent, title: document.getElementById('langTitle').textContent, visible: !document.getElementById('langBackdrop').classList.contains('hidden'), active: active ? active.dataset.lang : '', count: document.querySelectorAll('.lang-onboard-item').length, settingsOpen: !document.getElementById('settingsBackdrop').classList.contains('hidden') }; })()`, true);
+    const ob1 = await obWin.webContents.executeJavaScript(`(() => { const active = document.querySelector('.lang-onboard-item.active'); const sub = document.querySelector('#langModal .settings-sub'); const cont = document.getElementById('btnLangContinue'); return { lang: document.documentElement.lang, brand: document.querySelector('.brand-name').textContent, title: document.getElementById('langTitle').textContent, sub: sub ? sub.textContent : '', continueText: cont ? cont.textContent : '', visible: !document.getElementById('langBackdrop').classList.contains('hidden'), active: active ? active.dataset.lang : '', count: document.querySelectorAll('.lang-onboard-item').length, settingsOpen: !document.getElementById('settingsBackdrop').classList.contains('hidden') }; })()`, true);
     await obWin.webContents.executeJavaScript(`document.querySelector('.lang-onboard-item[data-lang="ru"]').click()`, true);
+    await sleep(300);
+    const ob1b = await obWin.webContents.executeJavaScript(`(() => { const active = document.querySelector('.lang-onboard-item.active'); return { lang: document.documentElement.lang, active: active ? active.dataset.lang : '', visible: !document.getElementById('langBackdrop').classList.contains('hidden'), settingsOpen: !document.getElementById('settingsBackdrop').classList.contains('hidden'), onboarded: localStorage.getItem('dia.onboarded') }; })()`, true);
+    await obWin.webContents.executeJavaScript(`document.getElementById('btnLangContinue').click()`, true);
     await sleep(800);
     const ob2 = await obWin.webContents.executeJavaScript(`(() => ({ lang: document.documentElement.lang, langHidden: document.getElementById('langBackdrop').classList.contains('hidden'), settingsOpen: !document.getElementById('settingsBackdrop').classList.contains('hidden'), sections: document.querySelectorAll('#settingsBody .set-section-title').length, store: localStorage.getItem('dia.lang'), onboarded: localStorage.getItem('dia.onboarded') }))()`, true);
     await obWin.webContents.executeJavaScript(`document.getElementById('btnSettingsDone').click()`, true);
     await sleep(400);
     const ob3 = await obWin.webContents.executeJavaScript(`(() => ({ settingsHidden: document.getElementById('settingsBackdrop').classList.contains('hidden'), langHidden: document.getElementById('langBackdrop').classList.contains('hidden'), editorVisible: getComputedStyle(document.querySelector('.stage-card')).display !== 'none', hasDiag: !!window.__diag }))()`, true);
     obWin.destroy();
-    check('первый запуск: английский по умолчанию, выбор языка → настройки → редактор', ob1.lang === 'en' && ob1.brand === 'Dia' && ob1.title === 'Choose language' && ob1.visible && ob1.active === 'en' && ob1.count === 8 && !ob1.settingsOpen && ob2.lang === 'ru' && ob2.langHidden && ob2.settingsOpen && ob2.sections === 5 && ob2.store === 'ru' && ob2.onboarded === '1' && ob3.settingsHidden && ob3.langHidden && ob3.editorVisible && ob3.hasDiag, { ob1, ob2, ob3 });
+    check('первый запуск: приветствие, английский по умолчанию, подтверждение языка → настройки → редактор', ob1.lang === 'en' && ob1.brand === 'Dia' && ob1.title === 'Welcome to Dia' && /Choose your interface language/i.test(ob1.sub) && /Continue/i.test(ob1.continueText) && ob1.visible && ob1.active === 'en' && ob1.count === 8 && !ob1.settingsOpen && ob1b.lang === 'en' && ob1b.active === 'ru' && ob1b.visible && !ob1b.settingsOpen && !ob1b.onboarded && ob2.lang === 'ru' && ob2.langHidden && ob2.settingsOpen && ob2.sections === 5 && ob2.store === 'ru' && ob2.onboarded === '1' && ob3.settingsHidden && ob3.langHidden && ob3.editorVisible && ob3.hasDiag, { ob1, ob1b, ob2, ob3 });
 
     check('нет ошибок в консоли рендерера', errors.length === 0, errors);
   } catch (e) {

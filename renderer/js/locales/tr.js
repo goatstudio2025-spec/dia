@@ -379,4 +379,10 @@ window.I18N_LOCALES.tr = {
   'Версий пока нет. Нажмите «Сохранить», чтобы создать первую версию.': 'Henüz sürüm yok. İlk sürümü oluşturmak için «Kaydet» düğmesine basın.',
   'Версия №{a} → текущая': 'Sürüm #{a} → güncel',
   'Столбцы: три ряда данных': 'Sütunlar: üç veri serisi',
+
+  'Добро пожаловать в Диа': 'Dia’ya hoş geldiniz',
+  'Выберите язык интерфейса': 'Arayüz dilini seçin',
+  'Продолжить': 'Devam',
+  'Выйти': 'Çıkış',
+  'Выйти из полноэкранного режима (Esc)': 'Tam ekrandan çık (Esc)',
 };

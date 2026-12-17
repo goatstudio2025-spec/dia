@@ -16,6 +16,7 @@
   let jsonEditor = null;
   let themeKey = '';
   const ui = { tab: 'props', jsonDirty: false, diffIndex: null };
+  let onboardLang = 'en';
 
   const PREFS_KEY = 'dia.prefs';
   const UI_STYLES = [
@@ -89,6 +90,7 @@
     bindSidebar();
     bindToolbar();
     bindSettings();
+    bindLangOnboarding();
     bindKeyboard();
     bindSounds();
     bindPanelResizer();
@@ -141,9 +143,8 @@
       recordVersion: () => recordVersion(),
       hasChosenLang: () => I18n.hasChosenLang(),
       needsOnboarding, chooseOnboardLang: (code) => {
-        try { localStorage.setItem('dia.onboarded', '1'); } catch (e) { /* ignore */ }
-        const box = $('#langBackdrop'); if (box) box.classList.add('hidden');
-        applyLanguage(code); openSettings();
+        onboardLang = I18n.LANGS.some((l) => l.id === code) ? code : onboardLang;
+        confirmOnboardingLang();
       },
       state: () => ({ hIndex, historyLen: history.length, versionsLen: versions.length, tab: ui.tab, jsonDirty: ui.jsonDirty, diffIndex: ui.diffIndex, zen }),
     };
@@ -462,14 +463,6 @@
     body.appendChild(settingsSection(T('Шрифты'), 'text', null, fontsCard));
 
     /* --- Анимации --- */
-    const replay = el('button', { class: 'btn ghost sm', type: 'button' },
-      el('span', { class: 'prop-ico', html: Icons.get('play', 14) }),
-      el('span', { text: T('Проиграть анимацию') })
-    );
-    replay.addEventListener('click', () => {
-      if (doc.mode === 'flow') flow.render({ animate: true });
-      else chart.render({ animate: true });
-    });
     const animCard = el('div', { class: 'set-card' },
       switchRow(T('Анимации включены'), prefs.animate !== false, (on) => { setPref('animate', on); }),
       rangeField(T('Скорость'), {
@@ -477,8 +470,7 @@
         format: (v) => T('{v} с', { v: (v / 1000).toFixed(1).replace('.', I18n.getLang() === 'en' || I18n.getLang() === 'zh' ? '.' : ',') }),
         onInput: (v) => { prefs.speed = clamp(v, 200, 2400); syncDocFromPrefs(doc); refreshJson(false); },
         onChange: (v) => { setPref('speed', v); },
-      }),
-      el('div', { class: 'set-test-row' }, replay)
+      })
     );
     body.appendChild(settingsSection(T('Анимации'), 'play', null, animCard));
 
@@ -607,13 +599,21 @@
     }, { passive: false });
   }
 
+  function syncLangOnboardSelection() {
+    $$('.lang-onboard-item').forEach((b) => {
+      const on = b.dataset.lang === onboardLang;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
   function buildLangOnboarding() {
     const list = $('#langOnboardList');
     if (!list) return;
     list.innerHTML = '';
-    const cur = I18n.getLang();
+    onboardLang = I18n.getLang();
     I18n.LANGS.forEach((l) => {
-      const active = l.id === cur;
+      const active = l.id === onboardLang;
       const b = el('button', {
         class: 'lang-onboard-item' + (active ? ' active' : ''), type: 'button',
         dataset: { lang: l.id }, attrs: { 'aria-pressed': active ? 'true' : 'false' },
@@ -621,17 +621,26 @@
         el('span', { class: 'lang-onboard-name', text: l.name }),
         el('span', { class: 'lang-onboard-code', text: l.short })
       );
-      b.addEventListener('click', () => {
-        try { localStorage.setItem('dia.onboarded', '1'); } catch (e) { /* ignore */ }
-        const box = $('#langBackdrop');
-        if (box) box.classList.add('hidden');
-        applyLanguage(l.id);
-        openSettings();
-      });
+      // Клик только выбирает язык; подтверждение — кнопкой «Продолжить».
+      b.addEventListener('click', () => { onboardLang = l.id; syncLangOnboardSelection(); });
       list.appendChild(b);
     });
     const ico = $('#langHeadIco');
-    if (ico) ico.innerHTML = Icons.get('globe', 19);
+    if (ico) ico.innerHTML = Icons.get('sparkle', 20);
+  }
+
+  function confirmOnboardingLang() {
+    if (!needsOnboarding()) return;
+    try { localStorage.setItem('dia.onboarded', '1'); } catch (e) { /* ignore */ }
+    const box = $('#langBackdrop');
+    if (box) box.classList.add('hidden');
+    applyLanguage(onboardLang);
+    openSettings();
+  }
+
+  function bindLangOnboarding() {
+    const btn = $('#btnLangContinue');
+    if (btn) btn.addEventListener('click', confirmOnboardingLang);
   }
 
   function maybeShowOnboarding() {
@@ -639,6 +648,7 @@
     buildLangOnboarding();
     const box = $('#langBackdrop');
     if (box) box.classList.remove('hidden');
+    requestAnimationFrame(() => { const btn = $('#btnLangContinue'); if (btn) btn.focus({ preventScroll: true }); });
   }
 
   function initStaticUI() {
@@ -692,10 +702,12 @@
     $('#btnDuplicate').title = T('Дублировать (Ctrl+D)');
     $('#btnDelete').innerHTML = Icons.get('trash', 16);
     $('#btnDelete').title = T('Удалить (Delete)');
-    $('#btnReplayFlow').innerHTML = Icons.get('play', 13) + `<span>${T('Анимация')}</span>`;
-    $('#btnReplayFlow').title = T('Проиграть анимацию появления');
-    $('#btnReplayChart').innerHTML = Icons.get('play', 13) + `<span>${T('Анимация')}</span>`;
-    $('#btnReplayChart').title = T('Проиграть анимацию');
+    const zx = $('#btnZenExit');
+    if (zx) {
+      zx.innerHTML = Icons.get('minimize', 15) + `<span>${T('Выйти')}</span>`;
+      zx.title = T('Выйти из режима показа (Esc)');
+      zx.setAttribute('aria-label', zx.title);
+    }
     $('#zoomOut').innerHTML = Icons.get('zoomOut', 17);
     $('#zoomOut').title = T('Уменьшить (Ctrl+-)');
     $('#zoomIn').innerHTML = Icons.get('zoomIn', 17);
@@ -1072,6 +1084,8 @@
     $('#btnExportCsv').addEventListener('click', () => { closePopovers(); exportCSV(); });
     $('#btnLang').addEventListener('click', () => togglePopover('langPopover'));
     $('#btnZen').addEventListener('click', () => setZen(!zen));
+    const zx = $('#btnZenExit');
+    if (zx) zx.addEventListener('click', () => setZen(false));
     const sBtn = $('#btnSettings');
     if (sBtn) sBtn.addEventListener('click', () => { if (settingsOpen()) closeSettings(); else openSettings(); });
     $('#btnOpen').addEventListener('click', openJsonFile);
@@ -1192,8 +1206,6 @@
     $('#btnArrange').addEventListener('click', () => flow.autoLayout());
     $('#btnDuplicate').addEventListener('click', () => flow.duplicateSelection());
     $('#btnDelete').addEventListener('click', () => flow.deleteSelection());
-    $('#btnReplayFlow').addEventListener('click', () => flow.render({ animate: true }));
-    $('#btnReplayChart').addEventListener('click', () => chart.render({ animate: true }));
     $('#zoomIn').addEventListener('click', () => zoomBy(1.2));
     $('#zoomOut').addEventListener('click', () => zoomBy(1 / 1.2));
     $('#zoomLabel').addEventListener('click', () => zoomReset());
@@ -2180,6 +2192,7 @@
     if (e.key === 'F5') { e.preventDefault(); setZen(!zen); return; }
     if (mod && key === ',') { e.preventDefault(); if (settingsOpen()) closeSettings(); else openSettings(); return; }
     if (e.key === 'Escape' && settingsOpen()) { e.preventDefault(); closeSettings(); return; }
+    if (e.key === 'Escape' && zen) { e.preventDefault(); setZen(false); return; }
     if (mod && key === 's') { e.preventDefault(); saveDoc(); return; }
     if (mod && key === 'o') { e.preventDefault(); openJsonFile(); return; }
     if (mod && key === 'enter' && t === jsonEditor) { e.preventDefault(); applyJsonEditor(); return; }
