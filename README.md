@@ -1,5 +1,7 @@
 # Dia
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-goatstudio2025-spec-dia-b2c2cb05/badge.svg)](https://www.tensorblock.co/mcp/servers/github-goatstudio2025-spec-dia-b2c2cb05)
+
 **A fast, offline desktop builder for flowcharts and data charts — mouse-first, JSON-friendly, and AI-agent ready.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-22d3ee.svg)](LICENSE)

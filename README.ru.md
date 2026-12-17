@@ -1,5 +1,7 @@
 # Диа (Dia)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-goatstudio2025-spec-dia-b2c2cb05/badge.svg)](https://www.tensorblock.co/mcp/servers/github-goatstudio2025-spec-dia-b2c2cb05)
+
 Настольное приложение (Electron) для создания **схем и графиков**: рисуйте мышкой или вставляйте JSON — всё оформлено в едином стиле, с анимациями, тёмной/светлой темой, 6 палитрами, 8 языками интерфейса и экспортом в PNG/SVG/CSV.
 
 [English version](README.md) · [Скачать](../../releases) · [CHANGELOG](CHANGELOG.md)
